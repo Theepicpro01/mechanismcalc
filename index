@@ -1,0 +1,1993 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<meta name="description" content="Clean dark-mode mechanical calculators and 3D STEP CAD generators for gears, belts, and goBILDA parts.">
+<title>MechanismCalc</title>
+<script src="https://cdn.tailwindcss.com"></script>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;600&display=swap" rel="stylesheet">
+<script>
+tailwind.config = {
+  theme: {
+    extend: {
+      fontFamily: {
+        sans: ['Inter', 'system-ui', 'sans-serif'],
+        mono: ['JetBrains Mono', 'ui-monospace', 'SFMono-Regular', 'monospace'],
+      }
+    }
+  }
+}
+</script>
+<style>
+  body {
+    background-color: #090d16;
+    background-image:
+      linear-gradient(to right, rgba(31, 41, 55, 0.25) 1px, transparent 1px),
+      linear-gradient(to bottom, rgba(31, 41, 55, 0.25) 1px, transparent 1px),
+      radial-gradient(circle at 18% 0%, rgba(59, 130, 246, 0.08), transparent 45%);
+    background-size: 28px 28px, 28px 28px, 100% 100%;
+    color: #f8fafc;
+  }
+  .tabular-nums { font-variant-numeric: tabular-nums; }
+  ::-webkit-scrollbar { width: 6px; height: 6px; }
+  ::-webkit-scrollbar-track { background: #090d16; }
+  ::-webkit-scrollbar-thumb { background: #1f2937; border-radius: 99px; }
+  ::-webkit-scrollbar-thumb:hover { background: #334155; }
+</style>
+</head>
+<body class="font-sans antialiased selection:bg-blue-500/30 selection:text-blue-200 min-h-screen flex flex-col">
+
+<!-- Toast Banner -->
+<div id="toastContainer" class="fixed bottom-4 right-4 z-50 flex flex-col gap-2 max-w-sm w-full pointer-events-none px-4 sm:px-0"></div>
+
+<!-- Custom Modal -->
+<div id="modalBackdrop" class="fixed inset-0 z-50 bg-black/75 backdrop-blur-sm hidden items-center justify-center p-4">
+  <div class="bg-[#111827] border border-[#293548] rounded-2xl shadow-2xl max-w-md w-full p-6 text-slate-100">
+    <div class="flex items-center justify-between mb-2">
+      <h3 id="modalTitle" class="text-base font-semibold text-white">Enter Details</h3>
+      <button id="modalCloseX" class="text-slate-400 hover:text-white p-1 rounded-lg hover:bg-slate-800 transition">✕</button>
+    </div>
+    <p id="modalDesc" class="text-xs text-slate-400 mb-4"></p>
+    <div id="modalBody" class="space-y-3"></div>
+    <div class="flex justify-end gap-2 mt-5">
+      <button id="modalCancel" class="px-3.5 py-2 rounded-xl border border-[#293548] bg-[#0b101b] hover:bg-slate-800 text-xs font-medium text-slate-300 transition">Cancel</button>
+      <button id="modalConfirm" class="px-3.5 py-2 rounded-xl bg-blue-600 hover:bg-blue-500 text-white text-xs font-semibold transition">Confirm</button>
+    </div>
+  </div>
+</div>
+
+<!-- Header -->
+<header class="border-b border-[#1f2937] bg-[#090d16]/90 backdrop-blur-md sticky top-0 z-30">
+  <div class="max-w-6xl mx-auto px-4 sm:px-6 h-15 py-3 flex items-center justify-between gap-4">
+    <div class="flex items-center gap-2.5">
+      <div class="w-8 h-8 rounded-lg bg-blue-600 flex items-center justify-center text-white font-bold text-sm shadow-sm shadow-blue-500/30">M</div>
+      <div>
+        <span class="font-bold text-base tracking-tight text-white">MechanismCalc</span>
+        <span class="hidden sm:inline text-xs text-slate-400 ml-2">Gears, Belts &amp; CAD Export</span>
+      </div>
+    </div>
+
+    <div class="flex items-center gap-2.5">
+      <!-- Ecosystem Segmented Switch -->
+      <div class="inline-flex bg-[#0b101b] p-1 rounded-xl border border-[#1f2937]">
+        <button id="ecoGobilda" class="px-3 py-1.5 rounded-lg text-xs font-semibold bg-[#1a2333] text-white border border-[#293548] transition">goBILDA</button>
+        <button id="ecoCustom" class="px-3 py-1.5 rounded-lg text-xs font-medium text-slate-400 hover:text-slate-200 border border-transparent transition">Custom</button>
+      </div>
+
+      <!-- Project Total Pill -->
+      <button onclick="tab('project')" class="flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-[#111827] hover:bg-[#1a2333] border border-[#1f2937] hover:border-[#293548] transition text-xs">
+        <span class="text-slate-400 hidden sm:inline">Parts:</span>
+        <span id="headerBomTotal" class="font-mono font-semibold text-emerald-400 tabular-nums">$0.00</span>
+        <span id="headerBomCount" class="px-1.5 py-0.5 rounded bg-[#0b101b] border border-[#1f2937] text-slate-300 font-mono text-[10px]">0</span>
+      </button>
+    </div>
+  </div>
+</header>
+
+<main class="max-w-6xl mx-auto w-full px-4 sm:px-6 py-6 flex-1">
+
+  <!-- Navigation Tabs -->
+  <nav class="flex flex-wrap gap-1.5 bg-[#111827] p-1.5 rounded-2xl border border-[#1f2937] mb-6">
+    <button class="tab-btn active flex-1 sm:flex-none px-4 py-2 rounded-xl text-xs font-semibold bg-blue-600 text-white shadow-sm shadow-blue-500/20 transition" data-tab="belt">
+      Belt Calculator
+    </button>
+    <button class="tab-btn flex-1 sm:flex-none px-4 py-2 rounded-xl text-xs font-medium text-slate-400 hover:text-white hover:bg-[#1a2333] transition" data-tab="gear">
+      Gear Calculator
+    </button>
+    <button class="tab-btn flex-1 sm:flex-none px-4 py-2 rounded-xl text-xs font-medium text-slate-400 hover:text-white hover:bg-[#1a2333] transition" data-tab="gearGen">
+      Gear Generator
+    </button>
+    <button class="tab-btn flex-1 sm:flex-none px-4 py-2 rounded-xl text-xs font-medium text-slate-400 hover:text-white hover:bg-[#1a2333] transition" data-tab="beltGen">
+      Belt Generator
+    </button>
+    <button class="tab-btn flex-1 sm:flex-none px-4 py-2 rounded-xl text-xs font-medium text-slate-400 hover:text-white hover:bg-[#1a2333] transition" data-tab="project">
+      Project Cost
+    </button>
+  </nav>
+
+  <!-- ===================================================================== -->
+  <!-- TAB 1: BELT CALCULATOR                                                -->
+  <!-- ===================================================================== -->
+  <section id="beltPanel" class="space-y-5">
+    <div class="grid grid-cols-1 lg:grid-cols-12 gap-5">
+
+      <!-- Inputs -->
+      <div class="lg:col-span-5 bg-[#111827] border border-[#1f2937] rounded-2xl p-5 flex flex-col justify-between">
+        <div>
+          <div class="flex items-center justify-between mb-1">
+            <h2 id="beltTitle" class="text-base font-semibold text-white">goBILDA Belt Calculator</h2>
+            <button id="beltReset" class="text-xs text-slate-400 hover:text-white transition">Reset</button>
+          </div>
+          <p id="beltSub" class="text-xs text-slate-400 mb-4">Pick a belt profile, spacing, and pulley sizes.</p>
+
+          <div class="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
+            <div class="sm:col-span-2">
+              <label for="beltSystem" class="block text-xs font-medium text-slate-300 mb-1">Belt Type</label>
+              <select id="beltSystem" class="w-full bg-[#0b101b] border border-[#293548] focus:border-blue-500 rounded-xl px-3 py-2 text-sm text-white outline-none transition">
+                <option value="htd5">5mm HTD (5.0 mm pitch)</option>
+                <option value="gt2">2mm GT2 (2.0 mm pitch)</option>
+              </select>
+            </div>
+
+            <div id="customPitchWrap" class="sm:col-span-2 hidden">
+              <label for="beltCustomPitch" class="block text-xs font-medium text-slate-300 mb-1">Custom Pitch (mm)</label>
+              <input id="beltCustomPitch" type="number" min="0.5" step="any" value="3" class="w-full font-mono bg-[#0b101b] border border-[#293548] focus:border-blue-500 rounded-xl px-3 py-2 text-sm text-white outline-none">
+            </div>
+
+            <div>
+              <label for="beltC" class="block text-xs font-medium text-slate-300 mb-1">Center Distance</label>
+              <input id="beltC" type="number" min="0.01" step="any" value="150" class="w-full font-mono bg-[#0b101b] border border-[#293548] focus:border-blue-500 rounded-xl px-3 py-2 text-sm text-white outline-none">
+            </div>
+
+            <div>
+              <label for="beltUnit" class="block text-xs font-medium text-slate-300 mb-1">Units</label>
+              <select id="beltUnit" class="w-full bg-[#0b101b] border border-[#293548] focus:border-blue-500 rounded-xl px-3 py-2 text-sm text-white outline-none">
+                <option value="mm">Millimeters (mm)</option>
+                <option value="in">Inches (in)</option>
+              </select>
+            </div>
+
+            <div>
+              <label for="beltP1" class="block text-xs font-medium text-slate-300 mb-1">Pulley 1 Teeth</label>
+              <select id="beltP1" class="w-full font-mono bg-[#0b101b] border border-[#293548] focus:border-blue-500 rounded-xl px-3 py-2 text-sm text-white outline-none"></select>
+              <input id="beltP1Custom" type="number" min="6" max="400" step="1" value="16" class="hidden w-full font-mono bg-[#0b101b] border border-[#293548] focus:border-blue-500 rounded-xl px-3 py-2 text-sm text-white outline-none">
+            </div>
+
+            <div>
+              <label for="beltP2" class="block text-xs font-medium text-slate-300 mb-1">Pulley 2 Teeth</label>
+              <select id="beltP2" class="w-full font-mono bg-[#0b101b] border border-[#293548] focus:border-blue-500 rounded-xl px-3 py-2 text-sm text-white outline-none"></select>
+              <input id="beltP2Custom" type="number" min="6" max="400" step="1" value="32" class="hidden w-full font-mono bg-[#0b101b] border border-[#293548] focus:border-blue-500 rounded-xl px-3 py-2 text-sm text-white outline-none">
+            </div>
+          </div>
+        </div>
+
+        <div id="beltNote" class="mt-4 p-3 rounded-xl bg-[#0b101b] border border-[#1f2937] text-xs text-slate-400">
+          Pick a belt equal to or slightly longer than the calculated pitch length, then tension your mount.
+        </div>
+      </div>
+
+      <!-- Results & Live Preview -->
+      <div class="lg:col-span-7 bg-[#111827] border border-[#1f2937] rounded-2xl p-5 flex flex-col justify-between">
+        <div class="grid grid-cols-1 md:grid-cols-12 gap-5 items-center">
+          <div class="md:col-span-6 space-y-3">
+            <div class="p-4 rounded-xl bg-blue-950/35 border border-blue-500/30">
+              <div class="text-[11px] font-medium text-blue-300">Recommended Belt</div>
+              <div id="beltAnswer" class="text-2xl font-bold font-mono text-white mt-0.5 tabular-nums">—</div>
+              <div id="beltPitchLength" class="text-xs font-mono text-blue-200/80 mt-0.5">Pitch length: —</div>
+            </div>
+
+            <div class="divide-y divide-[#1f2937] text-xs">
+              <div class="py-2 flex justify-between">
+                <span class="text-slate-400">Ideal Teeth</span>
+                <strong id="beltIdeal" class="font-mono text-slate-100 tabular-nums">—</strong>
+              </div>
+              <div class="py-2 flex justify-between">
+                <span class="text-slate-400">Catalog Part</span>
+                <strong id="beltCatalog" class="font-mono text-slate-100 text-right">—</strong>
+              </div>
+              <div class="py-2 flex justify-between">
+                <span class="text-slate-400">Actual Length</span>
+                <strong id="beltActual" class="font-mono text-slate-100 tabular-nums">—</strong>
+              </div>
+              <div class="py-2 flex justify-between">
+                <span class="text-slate-400">Extra Slack</span>
+                <strong id="beltDiff" class="font-mono text-amber-400 tabular-nums">—</strong>
+              </div>
+            </div>
+
+            <!-- Catalog Add Button -->
+            <div id="beltCatalogActionWrap" class="hidden pt-1">
+              <button id="addBeltToBomBtn" class="w-full py-2 px-3 rounded-xl bg-blue-600 hover:bg-blue-500 text-white font-semibold text-xs transition shadow-sm shadow-blue-500/20">
+                Add Belt to Project
+              </button>
+            </div>
+
+            <!-- Custom Belt & Pulley STEP Export Bar -->
+            <div id="beltCustomExportBar" class="hidden pt-2 border-t border-[#1f2937] space-y-2.5">
+              <div class="flex items-center justify-between gap-2">
+                <label for="calcBeltWidth" class="text-xs font-medium text-slate-300">Belt Width (mm)</label>
+                <input id="calcBeltWidth" type="number" min="2" max="100" step="0.5" value="15" class="w-24 font-mono bg-[#0b101b] border border-[#293548] focus:border-blue-500 rounded-lg px-2.5 py-1 text-xs text-white text-right outline-none">
+              </div>
+              <button id="exportCalcBeltStepBtn" class="w-full py-2 px-3 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white font-semibold text-xs transition shadow-sm shadow-emerald-500/20">
+                Export Belt .STEP
+              </button>
+              <div class="grid grid-cols-2 gap-2">
+                <button id="exportCalcP1StepBtn" class="py-1.5 px-2.5 rounded-xl bg-[#0b101b] hover:bg-[#1a2333] border border-[#293548] text-slate-200 font-medium text-xs transition">
+                  Export P1 .STEP
+                </button>
+                <button id="exportCalcP2StepBtn" class="py-1.5 px-2.5 rounded-xl bg-[#0b101b] hover:bg-[#1a2333] border border-[#293548] text-slate-200 font-medium text-xs transition">
+                  Export P2 .STEP
+                </button>
+              </div>
+            </div>
+          </div>
+
+          <!-- Clean 2D Preview -->
+          <div class="md:col-span-6 bg-[#0b101b] border border-[#1f2937] rounded-xl p-3">
+            <div class="flex justify-between text-[11px] font-mono text-slate-400 mb-1.5">
+              <span>Preview</span>
+              <span id="beltRatioBadge" class="text-blue-400">1 : 1.50</span>
+            </div>
+            <svg id="beltSvg" viewBox="0 0 360 200" class="w-full h-44 rounded-lg bg-[#080c14] border border-[#1f2937]"></svg>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- Pulley Catalog Table -->
+    <div class="bg-[#111827] border border-[#1f2937] rounded-2xl p-5">
+      <h2 id="pulleyTitle" class="text-sm font-semibold text-white mb-1">goBILDA Pulleys</h2>
+      <p class="text-xs text-slate-400 mb-3">Available catalog pulleys for the selected belt type.</p>
+      <div id="pulleyCatalog" class="overflow-x-auto"></div>
+    </div>
+  </section>
+
+  <!-- ===================================================================== -->
+  <!-- TAB 2: GEAR CALCULATOR                                                -->
+  <!-- ===================================================================== -->
+  <section id="gearPanel" class="hidden space-y-5">
+
+    <!-- Custom Exact Tooth Input & Offset Card -->
+    <div id="customToothAnalyzer" class="hidden bg-[#111827] border border-blue-500/35 rounded-2xl p-5">
+      <div class="flex flex-wrap items-center justify-between gap-2 mb-4">
+        <div>
+          <h2 class="text-base font-semibold text-white">Check Exact Tooth Counts</h2>
+          <p class="text-xs text-slate-400">Enter your gear teeth to see how far off the center spacing will be.</p>
+        </div>
+        <span id="offsetStatusPill" class="px-2.5 py-1 rounded-full text-xs font-mono font-semibold bg-emerald-500/15 text-emerald-300 border border-emerald-500/30">Exact Match</span>
+      </div>
+
+      <div class="grid grid-cols-1 lg:grid-cols-12 gap-5 items-center">
+        <div class="lg:col-span-5 grid grid-cols-2 gap-3">
+          <div>
+            <label for="customT1" class="block text-xs font-medium text-slate-300 mb-1">Driver Teeth (T₁)</label>
+            <input id="customT1" type="number" min="4" max="500" step="1" value="20" class="w-full font-mono bg-[#0b101b] border border-[#293548] focus:border-blue-500 rounded-xl px-3 py-2 text-sm text-white outline-none">
+          </div>
+          <div>
+            <label for="customT2" class="block text-xs font-medium text-slate-300 mb-1">Driven Teeth (T₂)</label>
+            <input id="customT2" type="number" min="4" max="500" step="1" value="55" class="w-full font-mono bg-[#0b101b] border border-[#293548] focus:border-blue-500 rounded-xl px-3 py-2 text-sm text-white outline-none">
+          </div>
+          <div>
+            <label for="customModCheck" class="block text-xs font-medium text-slate-300 mb-1">Module (mm)</label>
+            <input id="customModCheck" type="number" min="0.1" step="any" value="0.8" class="w-full font-mono bg-[#0b101b] border border-[#293548] focus:border-blue-500 rounded-xl px-3 py-2 text-sm text-white outline-none">
+          </div>
+          <div>
+            <label for="customTargetCC" class="block text-xs font-medium text-slate-300 mb-1">Target Spacing (mm)</label>
+            <input id="customTargetCC" type="number" min="0.1" step="any" value="30" class="w-full font-mono bg-[#0b101b] border border-[#293548] focus:border-blue-500 rounded-xl px-3 py-2 text-sm text-white outline-none">
+          </div>
+        </div>
+
+        <div class="lg:col-span-4 space-y-2.5">
+          <div id="offsetCardBox" class="p-3.5 rounded-xl bg-emerald-950/25 border border-emerald-500/30">
+            <div class="text-[11px] font-medium text-slate-300">Spacing Offset (How Much Off)</div>
+            <div id="customOffsetSigned" class="text-2xl font-bold font-mono text-emerald-400 mt-0.5 tabular-nums">0.000 mm</div>
+            <div id="customOffsetAdvice" class="text-xs text-slate-300 mt-1">Gears mesh cleanly at the exact target spacing.</div>
+          </div>
+          <div class="flex justify-between text-xs px-1">
+            <span class="text-slate-400">Actual Spacing: <strong id="customActualCC" class="font-mono text-white">30.000 mm</strong></span>
+            <span class="text-slate-400">Ratio: <strong id="customRatioReadout" class="font-mono text-blue-400">1 : 2.75</strong></span>
+          </div>
+        </div>
+
+        <div class="lg:col-span-3 space-y-2">
+          <button id="exportGear1StepBtn" class="w-full py-2 px-3 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white font-semibold text-xs transition shadow-sm shadow-emerald-500/20">
+            Download Gear 1 .STEP
+          </button>
+          <button id="exportGear2StepBtn" class="w-full py-2 px-3 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white font-semibold text-xs transition shadow-sm shadow-emerald-500/20">
+            Download Gear 2 .STEP
+          </button>
+          <button id="addCustomCheckedGearBtn" class="w-full py-2 px-3 rounded-xl bg-[#0b101b] hover:bg-[#1a2333] border border-[#293548] text-slate-200 font-medium text-xs transition">
+            Add Pair to Project
+          </button>
+        </div>
+      </div>
+    </div>
+
+    <!-- Gear Pair Search & Preview -->
+    <div class="grid grid-cols-1 lg:grid-cols-12 gap-5">
+      <div class="lg:col-span-5 bg-[#111827] border border-[#1f2937] rounded-2xl p-5 flex flex-col justify-between">
+        <div>
+          <div class="flex items-center justify-between mb-1">
+            <h2 id="gearTitle" class="text-base font-semibold text-white">goBILDA Gear Finder</h2>
+            <button id="gearReset" class="text-xs text-slate-400 hover:text-white transition">Reset</button>
+          </div>
+          <p class="text-xs text-slate-400 mb-4">Find gear pairs that fit your shaft spacing.</p>
+
+          <div class="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
+            <div>
+              <label for="gearModule" class="block text-xs font-medium text-slate-300 mb-1">Module (mm)</label>
+              <input id="gearModule" type="number" min="0.01" step="any" value="0.8" class="w-full font-mono bg-[#0b101b] border border-[#293548] focus:border-blue-500 rounded-xl px-3 py-2 text-sm text-white outline-none disabled:opacity-50">
+            </div>
+            <div>
+              <label for="gearC" class="block text-xs font-medium text-slate-300 mb-1">Target Spacing (mm)</label>
+              <input id="gearC" type="number" min="0.01" step="any" value="30" class="w-full font-mono bg-[#0b101b] border border-[#293548] focus:border-blue-500 rounded-xl px-3 py-2 text-sm text-white outline-none">
+            </div>
+            <div>
+              <label for="gearBore" class="block text-xs font-medium text-slate-300 mb-1">Gear Type</label>
+              <select id="gearBore" class="w-full bg-[#0b101b] border border-[#293548] focus:border-blue-500 rounded-xl px-3 py-2 text-sm text-white outline-none disabled:opacity-50">
+                <option value="all">All catalog gears</option>
+                <option value="pinion">Pinion gears</option>
+                <option value="hub">Hub-mount gears</option>
+                <option value="servo">Servo gears</option>
+              </select>
+            </div>
+            <div>
+              <label for="gearTolerance" class="block text-xs font-medium text-slate-300 mb-1">Max Spacing Error</label>
+              <select id="gearTolerance" class="w-full font-mono bg-[#0b101b] border border-[#293548] focus:border-blue-500 rounded-xl px-3 py-2 text-sm text-white outline-none">
+                <option value="any">Closest matches</option>
+                <option value="0.25">± 0.25 mm</option>
+                <option value="0.5">± 0.50 mm</option>
+                <option value="1">± 1.00 mm</option>
+                <option value="2">± 2.00 mm</option>
+              </select>
+            </div>
+          </div>
+        </div>
+
+        <div class="mt-4 p-3 rounded-xl bg-[#0b101b] border border-[#1f2937] text-xs text-slate-400">
+          1:2 means the driven gear has twice as many teeth as the driver (half speed, double torque).
+        </div>
+      </div>
+
+      <div class="lg:col-span-7 bg-[#111827] border border-[#1f2937] rounded-2xl p-5">
+        <div class="grid grid-cols-1 md:grid-cols-12 gap-5 items-center">
+          <div class="md:col-span-6 space-y-3">
+            <div class="p-4 rounded-xl bg-blue-950/35 border border-blue-500/30">
+              <div class="text-[11px] font-medium text-blue-300">Target Center Spacing</div>
+              <div id="gearTarget" class="text-2xl font-bold font-mono text-white mt-0.5 tabular-nums">30.00 mm</div>
+              <div id="gearMode" class="text-xs font-mono text-blue-200/80 mt-0.5">goBILDA · MOD 0.8</div>
+            </div>
+            <div class="divide-y divide-[#1f2937] text-xs">
+              <div class="py-2 flex justify-between">
+                <span class="text-slate-400">Search Mode</span>
+                <strong id="gearSearch" class="font-mono text-slate-100">Catalog teeth</strong>
+              </div>
+              <div class="py-2 flex justify-between">
+                <span class="text-slate-400">Ideal Total Teeth</span>
+                <strong id="gearIdealTeethSum" class="font-mono text-slate-100 tabular-nums">75.0 teeth</strong>
+              </div>
+            </div>
+          </div>
+
+          <div class="md:col-span-6 bg-[#0b101b] border border-[#1f2937] rounded-xl p-3">
+            <div class="flex justify-between text-[11px] font-mono text-slate-400 mb-1.5">
+              <span>Mesh Preview</span>
+              <span id="gearSvgBadge" class="text-emerald-400">20T / 55T</span>
+            </div>
+            <svg id="gearSvg" viewBox="0 0 360 200" class="w-full h-44 rounded-lg bg-[#080c14] border border-[#1f2937]"></svg>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- Gear Results Table -->
+    <div class="bg-[#111827] border border-[#1f2937] rounded-2xl p-5">
+      <h2 class="text-sm font-semibold text-white mb-1">Matching Gear Pairs</h2>
+      <p id="gearResultsSub" class="text-xs text-slate-400 mb-3">Best tooth combinations for 1:1, 1:2, 1:3, and 1:4 ratios.</p>
+      <div id="gearResults" class="overflow-x-auto"></div>
+    </div>
+  </section>
+
+  <!-- ===================================================================== -->
+  <!-- TAB 3: GEAR GENERATOR (Spur, Helical, Herringbone)                    -->
+  <!-- ===================================================================== -->
+  <section id="gearGenPanel" class="hidden">
+    <div class="grid grid-cols-1 lg:grid-cols-12 gap-5">
+      <div class="lg:col-span-6 bg-[#111827] border border-[#1f2937] rounded-2xl p-5">
+        <h2 class="text-base font-semibold text-white mb-1">Custom Gear Generator</h2>
+        <p class="text-xs text-slate-400 mb-4">Generate and download a 3D STEP file for Spur, Helical, or Herringbone gears.</p>
+
+        <div class="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
+          <div class="sm:col-span-2">
+            <label for="genGearType" class="block text-xs font-medium text-slate-300 mb-1">Gear Style</label>
+            <select id="genGearType" class="w-full bg-[#0b101b] border border-[#293548] focus:border-blue-500 rounded-xl px-3 py-2 text-sm text-white outline-none">
+              <option value="spur">Spur Gear (straight teeth)</option>
+              <option value="helical">Helical Gear (angled teeth)</option>
+              <option value="herringbone">Herringbone Gear (double helical V-teeth)</option>
+            </select>
+          </div>
+
+          <div>
+            <label for="genGearTeeth" class="block text-xs font-medium text-slate-300 mb-1">Tooth Count</label>
+            <input id="genGearTeeth" type="number" min="6" max="250" step="1" value="24" class="w-full font-mono bg-[#0b101b] border border-[#293548] focus:border-blue-500 rounded-xl px-3 py-2 text-sm text-white outline-none">
+          </div>
+
+          <div>
+            <label for="genGearModule" class="block text-xs font-medium text-slate-300 mb-1">Module (mm)</label>
+            <input id="genGearModule" type="number" min="0.2" max="25" step="any" value="1.0" class="w-full font-mono bg-[#0b101b] border border-[#293548] focus:border-blue-500 rounded-xl px-3 py-2 text-sm text-white outline-none">
+          </div>
+
+          <div>
+            <label for="genGearThick" class="block text-xs font-medium text-slate-300 mb-1">Thickness / Face Width (mm)</label>
+            <input id="genGearThick" type="number" min="1" max="200" step="0.5" value="10" class="w-full font-mono bg-[#0b101b] border border-[#293548] focus:border-blue-500 rounded-xl px-3 py-2 text-sm text-white outline-none">
+          </div>
+
+          <div>
+            <label for="genGearBore" class="block text-xs font-medium text-slate-300 mb-1">Center Bore Diameter (mm)</label>
+            <input id="genGearBore" type="number" min="1" max="200" step="0.5" value="8" class="w-full font-mono bg-[#0b101b] border border-[#293548] focus:border-blue-500 rounded-xl px-3 py-2 text-sm text-white outline-none">
+          </div>
+
+          <div id="genHelixAngleWrap" class="hidden">
+            <label for="genGearHelix" class="block text-xs font-medium text-slate-300 mb-1">Helix Angle (degrees)</label>
+            <input id="genGearHelix" type="number" min="5" max="45" step="1" value="20" class="w-full font-mono bg-[#0b101b] border border-[#293548] focus:border-blue-500 rounded-xl px-3 py-2 text-sm text-white outline-none">
+          </div>
+
+          <div id="genHelixHandWrap" class="hidden">
+            <label for="genGearHand" class="block text-xs font-medium text-slate-300 mb-1">Helix Direction</label>
+            <select id="genGearHand" class="w-full bg-[#0b101b] border border-[#293548] focus:border-blue-500 rounded-xl px-3 py-2 text-sm text-white outline-none">
+              <option value="right">Right-Hand</option>
+              <option value="left">Left-Hand</option>
+            </select>
+          </div>
+        </div>
+
+        <button id="downloadGenGearBtn" class="mt-5 w-full py-2.5 px-4 rounded-xl bg-blue-600 hover:bg-blue-500 text-white font-semibold text-xs transition shadow-sm shadow-blue-500/20">
+          Download Gear .STEP File
+        </button>
+      </div>
+
+      <!-- Gear Generator Specs & Live Preview -->
+      <div class="lg:col-span-6 bg-[#111827] border border-[#1f2937] rounded-2xl p-5 flex flex-col justify-between">
+        <div>
+          <div class="flex justify-between text-xs font-mono text-slate-400 mb-2">
+            <span>2D Gear Preview</span>
+            <span id="genGearSummaryBadge" class="text-blue-400 font-semibold">Spur · 24T</span>
+          </div>
+          <svg id="genGearSvg" viewBox="0 0 360 220" class="w-full h-52 rounded-xl bg-[#080c14] border border-[#1f2937]"></svg>
+        </div>
+
+        <div class="mt-4 divide-y divide-[#1f2937] text-xs">
+          <div class="py-2 flex justify-between">
+            <span class="text-slate-400">Pitch Diameter</span>
+            <strong id="genGearPitchDia" class="font-mono text-slate-100 tabular-nums">24.00 mm</strong>
+          </div>
+          <div class="py-2 flex justify-between">
+            <span class="text-slate-400">Outer Diameter</span>
+            <strong id="genGearOuterDia" class="font-mono text-slate-100 tabular-nums">26.00 mm</strong>
+          </div>
+          <div class="py-2 flex justify-between">
+            <span class="text-slate-400">Root Diameter</span>
+            <strong id="genGearRootDia" class="font-mono text-slate-100 tabular-nums">21.50 mm</strong>
+          </div>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- ===================================================================== -->
+  <!-- TAB 4: BELT GENERATOR (HTD 5mm, GT2 2mm, Custom Pitch)                -->
+  <!-- ===================================================================== -->
+  <section id="beltGenPanel" class="hidden">
+    <div class="grid grid-cols-1 lg:grid-cols-12 gap-5">
+      <div class="lg:col-span-6 bg-[#111827] border border-[#1f2937] rounded-2xl p-5">
+        <h2 class="text-base font-semibold text-white mb-1">Custom Belt Generator</h2>
+        <p class="text-xs text-slate-400 mb-4">Generate a closed-loop 3D STEP timing belt from tooth count and profile.</p>
+
+        <div class="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
+          <div class="sm:col-span-2">
+            <label for="genBeltProfile" class="block text-xs font-medium text-slate-300 mb-1">Belt Profile</label>
+            <select id="genBeltProfile" class="w-full bg-[#0b101b] border border-[#293548] focus:border-blue-500 rounded-xl px-3 py-2 text-sm text-white outline-none">
+              <option value="htd5">HTD 5mm (5.0 mm pitch)</option>
+              <option value="gt2">GT2 2mm (2.0 mm pitch)</option>
+              <option value="custom">Custom Pitch (mm)</option>
+            </select>
+          </div>
+
+          <div id="genBeltCustomPitchWrap" class="sm:col-span-2 hidden">
+            <label for="genBeltCustomPitch" class="block text-xs font-medium text-slate-300 mb-1">Custom Pitch (mm)</label>
+            <input id="genBeltCustomPitch" type="number" min="0.5" max="50" step="any" value="3.0" class="w-full font-mono bg-[#0b101b] border border-[#293548] focus:border-blue-500 rounded-xl px-3 py-2 text-sm text-white outline-none">
+          </div>
+
+          <div>
+            <label for="genBeltTeeth" class="block text-xs font-medium text-slate-300 mb-1">Belt Tooth Count</label>
+            <input id="genBeltTeeth" type="number" min="12" max="500" step="1" value="80" class="w-full font-mono bg-[#0b101b] border border-[#293548] focus:border-blue-500 rounded-xl px-3 py-2 text-sm text-white outline-none">
+          </div>
+
+          <div>
+            <label for="genBeltWidth" class="block text-xs font-medium text-slate-300 mb-1">Belt Width (mm)</label>
+            <input id="genBeltWidth" type="number" min="2" max="150" step="0.5" value="15" class="w-full font-mono bg-[#0b101b] border border-[#293548] focus:border-blue-500 rounded-xl px-3 py-2 text-sm text-white outline-none">
+          </div>
+        </div>
+
+        <button id="downloadGenBeltBtn" class="mt-5 w-full py-2.5 px-4 rounded-xl bg-blue-600 hover:bg-blue-500 text-white font-semibold text-xs transition shadow-sm shadow-blue-500/20">
+          Download Belt .STEP File
+        </button>
+      </div>
+
+      <!-- Belt Generator Specs & Preview -->
+      <div class="lg:col-span-6 bg-[#111827] border border-[#1f2937] rounded-2xl p-5 flex flex-col justify-between">
+        <div>
+          <div class="flex justify-between text-xs font-mono text-slate-400 mb-2">
+            <span>Closed-Loop Belt Preview</span>
+            <span id="genBeltSummaryBadge" class="text-blue-400 font-semibold">HTD 5mm · 80T</span>
+          </div>
+          <svg id="genBeltSvg" viewBox="0 0 360 220" class="w-full h-52 rounded-xl bg-[#080c14] border border-[#1f2937]"></svg>
+        </div>
+
+        <div class="mt-4 divide-y divide-[#1f2937] text-xs">
+          <div class="py-2 flex justify-between">
+            <span class="text-slate-400">Total Pitch Length</span>
+            <strong id="genBeltPitchLen" class="font-mono text-slate-100 tabular-nums">400.00 mm</strong>
+          </div>
+          <div class="py-2 flex justify-between">
+            <span class="text-slate-400">Loop Pitch Diameter</span>
+            <strong id="genBeltLoopDia" class="font-mono text-slate-100 tabular-nums">127.32 mm</strong>
+          </div>
+          <div class="py-2 flex justify-between">
+            <span class="text-slate-400">Belt Backing Thickness</span>
+            <strong id="genBeltBacking" class="font-mono text-slate-100 tabular-nums">1.80 mm</strong>
+          </div>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- ===================================================================== -->
+  <!-- TAB 5: PROJECT COST                                                   -->
+  <!-- ===================================================================== -->
+  <section id="projectPanel" class="hidden">
+    <div class="grid grid-cols-1 lg:grid-cols-12 gap-5">
+      <div class="lg:col-span-8 bg-[#111827] border border-[#1f2937] rounded-2xl p-5">
+        <div class="flex flex-wrap items-center justify-between gap-3 mb-4">
+          <div>
+            <h2 class="text-base font-semibold text-white">Project Parts List</h2>
+            <p class="text-xs text-slate-400">Track parts and estimated cost.</p>
+          </div>
+          <div class="flex gap-2">
+            <button id="addCustom" class="px-3 py-1.5 rounded-xl bg-blue-600 hover:bg-blue-500 text-white font-semibold text-xs transition">+ Add Item</button>
+            <button id="clearProject" class="px-3 py-1.5 rounded-xl bg-[#0b101b] hover:bg-rose-950/50 border border-[#293548] hover:border-rose-500/40 text-slate-300 hover:text-rose-300 font-medium text-xs transition">Clear</button>
+          </div>
+        </div>
+        <div id="projectItems"></div>
+      </div>
+
+      <div class="lg:col-span-4 space-y-5">
+        <div class="bg-[#111827] border border-[#1f2937] rounded-2xl p-5">
+          <div class="text-xs font-medium text-slate-400">Estimated Total</div>
+          <div id="projectTotal" class="text-3xl font-bold font-mono text-emerald-400 mt-1 tabular-nums">$0.00</div>
+          <p class="text-[11px] text-slate-400 mt-1">USD · Excludes tax and shipping.</p>
+
+          <div class="mt-4 pt-3 border-t border-[#1f2937] divide-y divide-[#1f2937] text-xs">
+            <div class="py-2 flex justify-between">
+              <span class="text-slate-400">Line Items</span>
+              <strong id="projectCount" class="font-mono text-white">0</strong>
+            </div>
+            <div class="py-2 flex justify-between">
+              <span class="text-slate-400">Total Quantity</span>
+              <strong id="projectQty" class="font-mono text-white">0</strong>
+            </div>
+          </div>
+        </div>
+
+        <div class="bg-[#111827] border border-[#1f2937] rounded-2xl p-5">
+          <h3 class="text-xs font-semibold text-white mb-2">Catalog Coverage</h3>
+          <div id="catalogSummary" class="text-xs"></div>
+        </div>
+      </div>
+    </div>
+  </section>
+
+</main>
+
+<footer class="border-t border-[#1f2937] py-4 text-center text-xs text-slate-500">
+  MechanismCalc · Engineering estimates only. Verify fit before manufacturing.
+</footer>
+
+<script>
+const $ = id => document.getElementById(id);
+let ecosystem = "gobilda";
+let activeTab = "belt";
+let project = [];
+let lastMatchedBelt = null;
+
+const usd = n => "$" + Number(n).toFixed(2);
+const mm = n => Number(n).toFixed(2) + " mm";
+
+// ============================================================================
+// TOAST & MODAL
+// ============================================================================
+function showToast(msg, type = "info") {
+  const container = $("toastContainer");
+  const el = document.createElement("div");
+  const styles = {
+    info: "border-blue-500/40 bg-[#111827] text-blue-200",
+    success: "border-emerald-500/40 bg-[#111827] text-emerald-200"
+  };
+  el.className = `pointer-events-auto px-3.5 py-2.5 rounded-xl border shadow-xl text-xs font-medium flex items-center justify-between gap-3 transition-opacity duration-300 ${styles[type] || styles.info}`;
+  el.innerHTML = `<span>${msg}</span><button class="text-slate-400 hover:text-white" onclick="this.parentElement.remove()">✕</button>`;
+  container.appendChild(el);
+  setTimeout(() => { el.style.opacity = "0"; setTimeout(() => el.remove(), 300); }, 3200);
+}
+
+function openModal({ title, desc, fields, confirmText = "Confirm", onConfirm }) {
+  $("modalTitle").textContent = title;
+  $("modalDesc").textContent = desc || "";
+  $("modalConfirm").textContent = confirmText;
+  $("modalBody").innerHTML = fields.map(f => `
+    <div>
+      <label class="block text-xs font-medium text-slate-300 mb-1">${f.label}</label>
+      <input id="mf_${f.id}" type="${f.type || 'text'}" step="${f.step || 'any'}" min="${f.min || ''}" value="${f.value ?? ''}" placeholder="${f.placeholder || ''}"
+        class="w-full font-mono bg-[#0b101b] border border-[#293548] focus:border-blue-500 rounded-xl px-3 py-2 text-xs text-white outline-none">
+    </div>
+  `).join("");
+  const backdrop = $("modalBackdrop");
+  backdrop.classList.remove("hidden");
+  backdrop.classList.add("flex");
+  const close = () => { backdrop.classList.add("hidden"); backdrop.classList.remove("flex"); };
+  $("modalCancel").onclick = close;
+  $("modalCloseX").onclick = close;
+  $("modalConfirm").onclick = () => {
+    const vals = {};
+    fields.forEach(f => { vals[f.id] = $("mf_" + f.id).value; });
+    close();
+    onConfirm(vals);
+  };
+}
+
+// ============================================================================
+// goBILDA CATALOG DATA
+// ============================================================================
+const htdBelts = [
+  {t:43,l:215,p:"3412-0009-0215",price:4.79},{t:45,l:225,p:"3412-0009-0225",price:4.89},
+  {t:49,l:245,p:"3412-0009-0245",price:4.99},{t:53,l:265,p:"3412-0009-0265",price:5.09},
+  {t:55,l:275,p:"3412-0009-0275",price:5.19},{t:59,l:295,p:"3412-0009-0295",price:5.29},
+  {t:63,l:315,p:"3412-0009-0315",price:5.39},{t:64,l:320,p:"3412-0009-0320",price:5.49},
+  {t:68,l:340,p:"3412-0009-0340",price:5.59},{t:72,l:360,p:"3412-0009-0360",price:5.69},
+  {t:74,l:370,p:"3412-0009-0370",price:5.79},{t:76,l:380,p:"3412-0009-0380",price:5.89},
+  {t:78,l:390,p:"3412-0009-0390",price:5.99},{t:82,l:410,p:"3412-0009-0410",price:6.09},
+  {t:84,l:420,p:"3412-0009-0420",price:6.19},{t:85,l:425,p:"3412-0009-0425",price:6.29},
+  {t:89,l:445,p:"3412-0009-0445",price:6.39},{t:92,l:460,p:"3412-0009-0460",price:6.49},
+  {t:94,l:470,p:"3412-0009-0470",price:6.59},{t:97,l:485,p:"3412-0009-0485",price:6.69},
+  {t:101,l:505,p:"3412-0009-0505",price:6.79},{t:104,l:520,p:"3412-0009-0520",price:6.89},
+  {t:107,l:535,p:"3412-0009-0535",price:6.99},{t:112,l:560,p:"3412-0009-0560",price:7.09},
+  {t:116,l:580,p:"3412-0009-0580",price:7.19},{t:120,l:600,p:"3412-0009-0600",price:7.29},
+  {t:130,l:650,p:"3412-0009-0650",price:7.79},{t:140,l:700,p:"3412-0009-0700",price:8.29},
+  {t:149,l:745,p:"3412-0009-0745",price:8.79},{t:160,l:800,p:"3412-0009-0800",price:9.29},
+  {t:168,l:840,p:"3412-0009-0840",price:9.79},{t:178,l:890,p:"3412-0009-0890",price:10.29}
+];
+
+const gears = [];
+function addGear(teeth, sku, price, family, bore, material = "") {
+  gears.push({ teeth, sku, price, family, bore, material, mod: 0.8 });
+}
+[48,60,64,80,90,96,100,105,108].forEach(t => addGear(t, `2302-0014-${String(t).padStart(4,"0")}`, ({48:9.99,60:11.39,64:11.89,80:13.79,90:14.89,96:15.59,100:16.09,105:16.69,108:16.99})[t], "Hub mount", "14mm bore", "Aluminum"));
+[45,46,48,50,52,54,56,58,60,62,64,66,68,70,72,74,80,90,96,100].forEach(t => addGear(t, `2312-0414-${String(t).padStart(4,"0")}`, ({45:2.99,46:3.09,48:3.19,50:3.29,52:3.39,54:3.49,56:3.59,58:3.69,60:3.79,62:3.89,64:3.99,66:4.09,68:4.19,70:4.29,72:4.39,74:4.49,80:4.79,90:5.29,96:5.59,100:5.79})[t], "Hub mount", "14mm bore", "Acetal"));
+[80,90,96,100,105,108].forEach(t => addGear(t, `2302-0032-${String(t).padStart(4,"0")}`, ({80:13.79,90:14.89,96:15.59,100:16.09,105:16.69,108:16.99})[t], "Hub mount", "32mm bore", "Aluminum"));
+[20,24,30,36,40].forEach(t => addGear(t, `2303-4008-${String(t).padStart(4,"0")}`, ({20:10.59,24:11.09,30:11.79,36:12.59,40:12.99})[t], "Pinion", "8mm REX", "Steel"));
+[20,24,30,36,40].forEach(t => addGear(t, `2322-4008-${String(t).padStart(4,"0")}`, ({20:8.59,24:9.09,30:9.79,36:10.59,40:10.99})[t], "Pinion", "8mm REX slip-fit", "Steel"));
+[15,20,24,30].forEach(t => addGear(t, `2303-1006-${String(t).padStart(4,"0")}`, ({15:9.99,20:10.59,24:11.09,30:11.79})[t], "Pinion", "6mm D-bore", "Steel"));
+[15,20,24].forEach(t => addGear(t, `2304-0006-${String(t).padStart(4,"0")}`, ({15:7.99,20:8.59,24:9.09})[t], "Pinion", "6mm round bore", "Brass"));
+addGear(9, "2303-0125-0009", 9.99, "Pinion", '1/8" bore', "Steel");
+[12,15,20,24,30,40,48].forEach(t => addGear(t, `2305-0025-${String(t).padStart(4,"0")}`, ({12:8.99,15:9.49,20:9.99,24:10.49,30:10.99,40:11.99,48:12.99})[t], "Servo", "25T spline", "Brass"));
+
+const pulleys = {
+  htd5: [
+    {t:8,label:"8T idler, 6mm bore",sku:"3418-0006-0008",price:2.495},
+    {t:16,label:"16T pinion, 6mm D-bore",sku:"3417-1006-0016",price:9.99},
+    {t:16,label:"16T pinion, 8mm REX",sku:"3417-4008-0016",price:9.99},
+    {t:24,label:"24T pinion, 8mm REX",sku:"3417-4008-0024",price:12.99},
+    {t:24,label:"24T hub-mount, 14mm bore",sku:"3411-0014-0024",price:12.99},
+    {t:48,label:"48T hub-mount, 14mm bore",sku:"3415-0014-0048",price:12.99}
+  ],
+  gt2: [
+    {t:20,label:"20T pinion, 6mm bore",sku:"3422-0006-0020",price:7.99},
+    {t:20,label:"20T pinion, 8mm REX",sku:"3422-4008-0020",price:7.99},
+    {t:30,label:"30T pinion, 8mm REX",sku:"3422-4008-0030",price:8.99},
+    {t:40,label:"40T pinion, 8mm REX",sku:"3422-4008-0040",price:9.99},
+    {t:20,label:"20T pinion, 1/8 bore",sku:"3422-0125-0020",price:7.99},
+    {t:60,label:"60T hub-mount, 14mm bore",sku:"3421-0014-0060",price:7.99}
+  ]
+};
+
+// ============================================================================
+// ECOSYSTEM & TAB SWITCHING
+// ============================================================================
+function setEco(e) {
+  ecosystem = e;
+  const isGobilda = e === "gobilda";
+
+  $("ecoGobilda").className = isGobilda
+    ? "px-3 py-1.5 rounded-lg text-xs font-semibold bg-[#1a2333] text-white border border-[#293548] transition"
+    : "px-3 py-1.5 rounded-lg text-xs font-medium text-slate-400 hover:text-slate-200 border border-transparent transition";
+  $("ecoCustom").className = !isGobilda
+    ? "px-3 py-1.5 rounded-lg text-xs font-semibold bg-[#1a2333] text-white border border-[#293548] transition"
+    : "px-3 py-1.5 rounded-lg text-xs font-medium text-slate-400 hover:text-slate-200 border border-transparent transition";
+
+  $("gearTitle").textContent = isGobilda ? "goBILDA Gear Finder" : "Custom Gear Finder";
+  $("beltTitle").textContent = isGobilda ? "goBILDA Belt Calculator" : "Custom Belt Calculator";
+  $("beltSub").textContent = isGobilda
+    ? "Pick a belt profile, spacing, and pulley sizes."
+    : "Pick HTD 5mm, GT2 2mm, or a custom pitch and enter any pulley teeth.";
+  $("pulleyTitle").textContent = isGobilda ? "goBILDA Pulleys" : "Catalog Reference Pulleys";
+
+  $("customToothAnalyzer").classList.toggle("hidden", isGobilda);
+  $("beltCustomExportBar").classList.toggle("hidden", isGobilda);
+
+  $("gearBore").disabled = !isGobilda;
+  $("gearModule").disabled = isGobilda;
+  if (isGobilda) $("gearModule").value = "0.8";
+
+  const prevSys = $("beltSystem").value;
+  if (isGobilda) {
+    $("beltSystem").innerHTML = `
+      <option value="htd5">5mm HTD (5.0 mm pitch)</option>
+      <option value="gt2">2mm GT2 (2.0 mm pitch)</option>
+    `;
+    $("beltSystem").value = (prevSys === "gt2") ? "gt2" : "htd5";
+  } else {
+    $("beltSystem").innerHTML = `
+      <option value="htd5">5mm HTD (5.0 mm pitch)</option>
+      <option value="gt2">2mm GT2 (2.0 mm pitch)</option>
+      <option value="custom">Custom Pitch (mm)</option>
+    `;
+    $("beltSystem").value = ["htd5", "gt2", "custom"].includes(prevSys) ? prevSys : "htd5";
+  }
+
+  renderBeltFields();
+  beltCalc();
+  customToothCalc();
+  gearCalc();
+}
+
+function tab(t) {
+  activeTab = t;
+  ["belt", "gear", "gearGen", "beltGen", "project"].forEach(x => {
+    $(x + "Panel").classList.toggle("hidden", x !== t);
+  });
+  document.querySelectorAll(".tab-btn").forEach(b => {
+    const active = b.dataset.tab === t;
+    b.className = active
+      ? "tab-btn active flex-1 sm:flex-none px-4 py-2 rounded-xl text-xs font-semibold bg-blue-600 text-white shadow-sm shadow-blue-500/20 transition"
+      : "tab-btn flex-1 sm:flex-none px-4 py-2 rounded-xl text-xs font-medium text-slate-400 hover:text-white hover:bg-[#1a2333] transition";
+  });
+  if (t === "project") renderProject();
+  if (t === "gearGen") updateGearGenPreview();
+  if (t === "beltGen") updateBeltGenPreview();
+}
+
+document.querySelectorAll(".tab-btn").forEach(b => b.addEventListener("click", () => tab(b.dataset.tab)));
+$("ecoGobilda").onclick = () => setEco("gobilda");
+$("ecoCustom").onclick = () => setEco("custom");
+
+// ============================================================================
+// BELT CALCULATOR
+// ============================================================================
+function getBeltPitch() {
+  const sys = $("beltSystem").value;
+  if (sys === "htd5") return 5;
+  if (sys === "gt2") return 2;
+  const customP = parseFloat($("beltCustomPitch").value);
+  return (customP > 0) ? customP : 5;
+}
+
+function getPulleyTeeth() {
+  if (ecosystem === "gobilda") {
+    return {
+      a: parseInt($("beltP1").value, 10) || 16,
+      b: parseInt($("beltP2").value, 10) || 24
+    };
+  }
+  return {
+    a: Math.max(4, parseInt($("beltP1Custom").value, 10) || 16),
+    b: Math.max(4, parseInt($("beltP2Custom").value, 10) || 32)
+  };
+}
+
+function renderBeltFields() {
+  const sys = $("beltSystem").value;
+  const isCustomEco = ecosystem === "custom";
+
+  $("customPitchWrap").classList.toggle("hidden", !(isCustomEco && sys === "custom"));
+  $("beltP1").classList.toggle("hidden", isCustomEco);
+  $("beltP2").classList.toggle("hidden", isCustomEco);
+  $("beltP1Custom").classList.toggle("hidden", !isCustomEco);
+  $("beltP2Custom").classList.toggle("hidden", !isCustomEco);
+
+  if (!isCustomEco) {
+    const opts = sys === "htd5" ? [8, 16, 24, 48] : [20, 30, 40, 60];
+    $("beltP1").innerHTML = opts.map(t => `<option value="${t}">${t}T</option>`).join("");
+    $("beltP2").innerHTML = opts.map(t => `<option value="${t}">${t}T</option>`).join("");
+    $("beltP1").value = opts.includes(16) ? "16" : String(opts[0]);
+    $("beltP2").value = opts.includes(24) ? "24" : (opts[1] ? String(opts[1]) : String(opts[0]));
+  }
+
+  if (sys === "htd5" || sys === "gt2") {
+    $("pulleyCatalog").innerHTML = renderPulleyCatalog(sys);
+  } else {
+    $("pulleyCatalog").innerHTML = `<div class="py-4 text-xs text-slate-400">Custom pitch (${getBeltPitch()} mm) active. Use the export buttons above to download your belt or pulleys.</div>`;
+  }
+}
+
+function renderPulleyCatalog(sys) {
+  const arr = pulleys[sys];
+  return `
+    <table class="w-full text-left border-collapse text-xs">
+      <thead>
+        <tr class="border-b border-[#1f2937] text-[11px] font-medium text-slate-400">
+          <th class="py-2 px-3">Teeth</th>
+          <th class="py-2 px-3">Part</th>
+          <th class="py-2 px-3">SKU</th>
+          <th class="py-2 px-3">Price</th>
+          <th class="py-2 px-3 text-right"></th>
+        </tr>
+      </thead>
+      <tbody class="divide-y divide-[#1f2937]">
+        ${arr.map(p => `
+          <tr class="hover:bg-[#1a2333]/60 transition">
+            <td class="py-2 px-3 font-mono font-semibold text-white">${p.t}T</td>
+            <td class="py-2 px-3 text-slate-300">${p.label}</td>
+            <td class="py-2 px-3 font-mono text-slate-400">${p.sku}</td>
+            <td class="py-2 px-3 font-mono text-emerald-400">${usd(p.price)}</td>
+            <td class="py-2 px-3 text-right">
+              <button type="button" onclick='addProject(${JSON.stringify(p.t + "T " + sys.toUpperCase() + " Pulley")}, ${JSON.stringify(p.label)}, ${p.price}, ${JSON.stringify(p.sku)})'
+                class="px-2.5 py-1 rounded-lg bg-[#0b101b] hover:bg-blue-600 border border-[#293548] hover:border-blue-500 text-slate-200 hover:text-white font-medium transition">
+                Add
+              </button>
+            </td>
+          </tr>
+        `).join("")}
+      </tbody>
+    </table>
+  `;
+}
+
+$("beltSystem").onchange = () => { renderBeltFields(); beltCalc(); };
+["beltC", "beltP1", "beltP2", "beltP1Custom", "beltP2Custom", "beltUnit", "beltCustomPitch"].forEach(id => {
+  $(id).addEventListener("input", beltCalc);
+});
+
+let currentBeltCalcState = { idealTeeth: 80, pitch: 5, sys: "htd5", a: 16, b: 32 };
+
+function beltCalc() {
+  const c = parseFloat($("beltC").value) * ($("beltUnit").value === "in" ? 25.4 : 1);
+  const { a, b } = getPulleyTeeth();
+  const sys = $("beltSystem").value;
+  const pitch = getBeltPitch();
+
+  if (!(c > 0 && a > 0 && b > 0 && pitch > 0)) return;
+
+  const da = (pitch * a) / Math.PI;
+  const db = (pitch * b) / Math.PI;
+  const L = 2 * c + (Math.PI / 2) * (da + db) + Math.pow(da - db, 2) / (4 * c);
+  const ideal = L / pitch;
+  const roundedTeeth = Math.ceil(ideal);
+  const roundedLen = roundedTeeth * pitch;
+
+  currentBeltCalcState = { idealTeeth: roundedTeeth, pitch, sys, a, b };
+
+  $("beltIdeal").textContent = ideal.toFixed(2) + "T";
+  $("beltPitchLength").textContent = "Pitch length: " + mm(L);
+  $("beltRatioBadge").textContent = `1 : ${(b / a).toFixed(2)}`;
+
+  let chosen = null;
+  if (ecosystem === "gobilda" && sys === "htd5") {
+    chosen = htdBelts.find(x => x.l >= L);
+  }
+  lastMatchedBelt = chosen;
+
+  $("beltAnswer").textContent = chosen
+    ? `${chosen.t}T HTD Belt`
+    : `${roundedTeeth}T Belt`;
+
+  $("beltCatalog").textContent = chosen
+    ? `${chosen.p} · ${usd(chosen.price)}`
+    : (ecosystem === "gobilda" && sys === "gt2")
+      ? "Not in catalog"
+      : `${pitch} mm pitch`;
+
+  $("beltActual").textContent = chosen ? mm(chosen.l) : mm(roundedLen);
+  $("beltDiff").textContent = chosen
+    ? `+${(chosen.l - L).toFixed(2)} mm`
+    : `+${(roundedLen - L).toFixed(2)} mm`;
+
+  $("beltCatalogActionWrap").classList.toggle("hidden", !chosen);
+
+  $("beltNote").innerHTML = chosen
+    ? `Closest goBILDA belt: <strong class="text-white">${chosen.t}T (${chosen.l} mm)</strong> for <strong class="text-emerald-400">${usd(chosen.price)}</strong>.`
+    : `Target <strong class="text-white">${roundedTeeth} teeth (${roundedLen.toFixed(1)} mm)</strong>. ${ecosystem === "custom" ? "Click Export Belt .STEP to download the 3D CAD model." : ""}`;
+
+  drawBeltSchematic(da, db, c, a, b);
+}
+
+$("addBeltToBomBtn").onclick = () => {
+  if (!lastMatchedBelt) return;
+  addProject(`${lastMatchedBelt.t}T HTD 5mm Belt`, `Length ${lastMatchedBelt.l} mm`, lastMatchedBelt.price, lastMatchedBelt.p);
+};
+
+$("beltReset").onclick = () => {
+  $("beltC").value = 150;
+  $("beltUnit").value = "mm";
+  if (ecosystem === "custom") {
+    $("beltSystem").value = "htd5";
+    $("beltP1Custom").value = 16;
+    $("beltP2Custom").value = 32;
+  }
+  renderBeltFields();
+  beltCalc();
+};
+
+function drawBeltSchematic(da, db, c, t1, t2) {
+  const svg = $("beltSvg");
+  const W = 360, H = 200;
+  const maxD = Math.max(da, db, 1);
+  const scale = Math.min(115 / Math.max(c, maxD * 1.4), 52 / (maxD / 2));
+  const r1 = Math.max(14, (da / 2) * scale);
+  const r2 = Math.max(14, (db / 2) * scale);
+  const dist = Math.min(200, Math.max(r1 + r2 + 24, c * scale));
+
+  const cx1 = (W - dist) / 2;
+  const cx2 = cx1 + dist;
+  const cy = H / 2 - 4;
+
+  const sinAlpha = Math.max(-0.95, Math.min(0.95, (r2 - r1) / dist));
+  const alpha = Math.asin(sinAlpha);
+  const x1Top = cx1 - r1 * Math.sin(alpha), y1Top = cy - r1 * Math.cos(alpha);
+  const x2Top = cx2 - r2 * Math.sin(alpha), y2Top = cy - r2 * Math.cos(alpha);
+  const x1Bot = cx1 - r1 * Math.sin(alpha), y1Bot = cy + r1 * Math.cos(alpha);
+  const x2Bot = cx2 - r2 * Math.sin(alpha), y2Bot = cy + r2 * Math.cos(alpha);
+
+  svg.innerHTML = `
+    <line x1="${x1Top.toFixed(1)}" y1="${y1Top.toFixed(1)}" x2="${x2Top.toFixed(1)}" y2="${y2Top.toFixed(1)}" stroke="#3b82f6" stroke-width="2.5" stroke-linecap="round"/>
+    <line x1="${x1Bot.toFixed(1)}" y1="${y1Bot.toFixed(1)}" x2="${x2Bot.toFixed(1)}" y2="${y2Bot.toFixed(1)}" stroke="#3b82f6" stroke-width="2.5" stroke-linecap="round"/>
+    <circle cx="${cx1}" cy="${cy}" r="${r1}" fill="#111827" stroke="#38bdf8" stroke-width="2"/>
+    <circle cx="${cx1}" cy="${cy}" r="3.5" fill="#38bdf8"/>
+    <text x="${cx1}" y="${cy - r1 - 7}" fill="#e2e8f0" font-size="10" font-family="JetBrains Mono, monospace" text-anchor="middle" font-weight="600">${t1}T</text>
+    <circle cx="${cx2}" cy="${cy}" r="${r2}" fill="#111827" stroke="#38bdf8" stroke-width="2"/>
+    <circle cx="${cx2}" cy="${cy}" r="3.5" fill="#38bdf8"/>
+    <text x="${cx2}" y="${cy - r2 - 7}" fill="#e2e8f0" font-size="10" font-family="JetBrains Mono, monospace" text-anchor="middle" font-weight="600">${t2}T</text>
+    <line x1="${cx1}" y1="${H - 20}" x2="${cx2}" y2="${H - 20}" stroke="#64748b" stroke-width="1"/>
+    <text x="${(cx1+cx2)/2}" y="${H - 8}" fill="#94a3b8" font-size="9.5" font-family="JetBrains Mono, monospace" text-anchor="middle">${c.toFixed(1)} mm</text>
+  `;
+}
+
+// ============================================================================
+// CUSTOM GEAR TOOTH CHECKER
+// ============================================================================
+function customToothCalc() {
+  const t1 = Math.max(4, parseInt($("customT1").value, 10) || 20);
+  const t2 = Math.max(4, parseInt($("customT2").value, 10) || 55);
+  const m = parseFloat($("customModCheck").value) || 0.8;
+  const targetC = parseFloat($("customTargetCC").value) || 30;
+
+  const d1 = m * t1;
+  const d2 = m * t2;
+  const actualC = (m * (t1 + t2)) / 2;
+  const deltaC = actualC - targetC;
+  const absErr = Math.abs(deltaC);
+
+  $("customActualCC").textContent = actualC.toFixed(3) + " mm";
+  $("customRatioReadout").textContent = `1 : ${(t2 / t1).toFixed(2)}`;
+
+  const sign = deltaC > 0.0001 ? "+" : "";
+  $("customOffsetSigned").textContent = `${sign}${deltaC.toFixed(3)} mm`;
+
+  const pill = $("offsetStatusPill");
+  const box = $("offsetCardBox");
+  const valEl = $("customOffsetSigned");
+  const advEl = $("customOffsetAdvice");
+
+  if (absErr <= 0.005) {
+    pill.textContent = "Exact Match";
+    pill.className = "px-2.5 py-1 rounded-full text-xs font-mono font-semibold bg-emerald-500/15 text-emerald-300 border border-emerald-500/30";
+    box.className = "p-3.5 rounded-xl bg-emerald-950/25 border border-emerald-500/30";
+    valEl.className = "text-2xl font-bold font-mono text-emerald-400 mt-0.5 tabular-nums";
+    advEl.textContent = "Gears mesh cleanly at your exact target spacing.";
+  } else if (deltaC > 0) {
+    pill.textContent = "Too Large";
+    pill.className = "px-2.5 py-1 rounded-full text-xs font-mono font-semibold bg-rose-500/15 text-rose-300 border border-rose-500/30";
+    box.className = "p-3.5 rounded-xl bg-rose-950/25 border border-rose-500/30";
+    valEl.className = "text-2xl font-bold font-mono text-rose-400 mt-0.5 tabular-nums";
+    advEl.textContent = `Needs ${deltaC.toFixed(3)} mm more spacing than target (will bind).`;
+  } else {
+    pill.textContent = "Too Small";
+    pill.className = "px-2.5 py-1 rounded-full text-xs font-mono font-semibold bg-amber-500/15 text-amber-300 border border-amber-500/30";
+    box.className = "p-3.5 rounded-xl bg-amber-950/25 border border-amber-500/30";
+    valEl.className = "text-2xl font-bold font-mono text-amber-400 mt-0.5 tabular-nums";
+    advEl.textContent = `${absErr.toFixed(3)} mm closer than target (loose tooth mesh).`;
+  }
+
+  if (ecosystem === "custom") {
+    drawGearSchematic(d1, d2, actualC, targetC, t1, t2);
+  }
+}
+
+["customT1", "customT2", "customModCheck", "customTargetCC"].forEach(id => {
+  $(id).addEventListener("input", customToothCalc);
+});
+
+$("addCustomCheckedGearBtn").onclick = () => {
+  const t1 = parseInt($("customT1").value, 10) || 20;
+  const t2 = parseInt($("customT2").value, 10) || 55;
+  const m = parseFloat($("customModCheck").value) || 0.8;
+  const actualC = (m * (t1 + t2)) / 2;
+  addPair({
+    name: `Custom ${t1}T:${t2}T Gears (MOD ${m})`,
+    details: `Spacing ${actualC.toFixed(3)} mm`,
+    price: null,
+    sku: `MOD${m}-${t1}T-${t2}T`
+  });
+};
+
+function inspectCustomPair(t1, t2, m, targetC) {
+  $("customT1").value = t1;
+  $("customT2").value = t2;
+  $("customModCheck").value = m;
+  $("customTargetCC").value = targetC;
+  customToothCalc();
+  $("customToothAnalyzer").scrollIntoView({ behavior: "smooth", block: "nearest" });
+}
+window.inspectCustomPair = inspectCustomPair;
+
+// ============================================================================
+// GEAR FINDER
+// ============================================================================
+function gearCalc() {
+  const m = ecosystem === "gobilda" ? 0.8 : parseFloat($("gearModule").value);
+  const c = parseFloat($("gearC").value);
+  const filter = $("gearBore").value;
+  const tol = $("gearTolerance").value === "any" ? Infinity : parseFloat($("gearTolerance").value);
+
+  $("gearTarget").textContent = Number.isFinite(c) ? mm(c) : "—";
+  $("gearMode").textContent = (ecosystem === "gobilda" ? "goBILDA" : "Custom") + " · MOD " + m;
+  $("gearSearch").textContent = ecosystem === "gobilda" ? "Catalog teeth" : "Any integer teeth";
+
+  if (!(m > 0 && c > 0)) {
+    $("gearResults").innerHTML = '<div class="py-4 text-xs text-slate-400">Enter positive module and target spacing.</div>';
+    return;
+  }
+
+  $("gearIdealTeethSum").textContent = ((2 * c) / m).toFixed(1) + " teeth";
+
+  const ratios = [1, 2, 3, 4];
+  let html = "";
+  let firstValidPair = null;
+
+  for (const r of ratios) {
+    let candidates = [];
+    if (ecosystem === "gobilda") {
+      const list = gears.filter(g => g.mod === m && (
+        filter === "all" ||
+        (filter === "pinion" && g.family === "Pinion") ||
+        (filter === "hub" && g.family === "Hub mount") ||
+        (filter === "servo" && g.family === "Servo")
+      ));
+      for (const a of list) {
+        for (const b of list) {
+          if (a === b && r !== 1) continue;
+          const ratio = b.teeth / a.teeth;
+          const actual = (m * (a.teeth + b.teeth)) / 2;
+          const err = Math.abs(actual - c);
+          if (Math.abs(ratio - r) < 0.00001 && err <= tol) {
+            candidates.push({ a, b, actual, signedErr: actual - c, err });
+          }
+        }
+      }
+    } else {
+      const idealSum = (2 * c) / m;
+      const max = Math.min(500, Math.ceil(idealSum * 2) + 20);
+      for (let a = 4; a <= max; a++) {
+        for (let b = 4; b <= max; b++) {
+          if (Math.abs((b / a) - r) < 0.000001) {
+            const actual = (m * (a + b)) / 2;
+            const err = Math.abs(actual - c);
+            if (err <= tol) {
+              candidates.push({
+                a: { teeth: a, sku: "Custom", price: null, family: "Custom", bore: "" },
+                b: { teeth: b, sku: "Custom", price: null, family: "Custom", bore: "" },
+                actual,
+                signedErr: actual - c,
+                err
+              });
+            }
+          }
+        }
+      }
+    }
+
+    candidates.sort((x, y) => x.err - y.err || (ecosystem === "gobilda" ? (x.a.price + x.b.price) - (y.a.price + y.b.price) : x.a.teeth - y.a.teeth));
+    const best = candidates.slice(0, 3);
+    if (!firstValidPair && best.length) firstValidPair = best[0];
+
+    html += `
+      <div class="mt-4 first:mt-0">
+        <div class="flex items-center gap-2 mb-1.5">
+          <span class="text-xs font-bold font-mono text-white">${r === 1 ? "1:1" : "1:" + r}</span>
+          <span class="text-[11px] text-slate-400">${r === 1 ? "1× speed" : `${(1 / r).toFixed(2)}× speed · ${r}× torque`}</span>
+        </div>
+    `;
+
+    if (!best.length) {
+      html += `<div class="p-3 rounded-xl bg-[#0b101b] border border-[#1f2937] text-xs text-slate-400">No exact ratio pair within tolerance.</div></div>`;
+      continue;
+    }
+
+    html += `
+      <table class="w-full text-left border-collapse text-xs">
+        <thead>
+          <tr class="border-b border-[#1f2937] text-[11px] font-medium text-slate-400">
+            <th class="py-2 px-3">Driver</th>
+            <th class="py-2 px-3">Driven</th>
+            <th class="py-2 px-3">Spacing</th>
+            <th class="py-2 px-3">Offset</th>
+            <th class="py-2 px-3">Cost</th>
+            <th class="py-2 px-3 text-right"></th>
+          </tr>
+        </thead>
+        <tbody class="divide-y divide-[#1f2937]">
+    `;
+
+    best.forEach((x, i) => {
+      const pairPrice = (x.a.price !== null && x.b.price !== null) ? (x.a.price + x.b.price) : null;
+      const signStr = x.signedErr > 0.0005 ? "+" : "";
+      html += `
+        <tr class="${i === 0 ? "bg-blue-950/20" : ""} hover:bg-[#1a2333]/60 transition">
+          <td class="py-2 px-3 font-mono font-semibold text-white">${x.a.teeth}T <span class="font-normal text-slate-400 text-[11px]">${x.a.sku}</span></td>
+          <td class="py-2 px-3 font-mono font-semibold text-white">${x.b.teeth}T <span class="font-normal text-slate-400 text-[11px]">${x.b.sku}</span></td>
+          <td class="py-2 px-3 font-mono text-slate-300 tabular-nums">${mm(x.actual)}</td>
+          <td class="py-2 px-3 font-mono text-slate-200 tabular-nums">${signStr}${x.signedErr.toFixed(3)} mm</td>
+          <td class="py-2 px-3 font-mono text-emerald-400 tabular-nums">${pairPrice === null ? "Custom" : usd(pairPrice)}</td>
+          <td class="py-2 px-3 text-right whitespace-nowrap space-x-1">
+            ${ecosystem === "custom" ? `<button type="button" onclick="inspectCustomPair(${x.a.teeth}, ${x.b.teeth}, ${m}, ${c})" class="px-2.5 py-1 rounded-lg bg-blue-500/15 hover:bg-blue-600 text-blue-300 hover:text-white border border-blue-500/30 font-medium transition">Inspect</button>` : ""}
+            <button type="button" onclick='addPair(${JSON.stringify({name: `${r === 1 ? "1:1" : "1:" + r} Gears (${x.a.teeth}T:${x.b.teeth}T)`, details: `Spacing ${x.actual.toFixed(2)} mm`, price: pairPrice, sku: `${x.a.sku} + ${x.b.sku}`})})'
+              class="px-2.5 py-1 rounded-lg bg-[#0b101b] hover:bg-blue-600 border border-[#293548] hover:border-blue-500 text-slate-200 hover:text-white font-medium transition">
+              Add
+            </button>
+          </td>
+        </tr>
+      `;
+    });
+
+    html += `</tbody></table></div>`;
+  }
+
+  $("gearResults").innerHTML = html;
+
+  if (ecosystem === "gobilda") {
+    if (firstValidPair) {
+      drawGearSchematic(m * firstValidPair.a.teeth, m * firstValidPair.b.teeth, firstValidPair.actual, c, firstValidPair.a.teeth, firstValidPair.b.teeth);
+    } else {
+      drawGearSchematic(m * 20, m * 55, m * 37.5, c, 20, 55);
+    }
+  } else {
+    customToothCalc();
+  }
+}
+
+["gearModule", "gearC", "gearBore", "gearTolerance"].forEach(id => {
+  $(id).addEventListener("input", () => {
+    if (ecosystem === "custom") {
+      $("customModCheck").value = $("gearModule").value;
+      $("customTargetCC").value = $("gearC").value;
+    }
+    gearCalc();
+  });
+});
+
+$("gearReset").onclick = () => {
+  $("gearModule").value = 0.8;
+  $("gearC").value = 30;
+  $("gearBore").value = "all";
+  $("gearTolerance").value = "any";
+  if (ecosystem === "custom") {
+    $("customModCheck").value = 0.8;
+    $("customTargetCC").value = 30;
+  }
+  gearCalc();
+};
+
+function drawGearSchematic(d1, d2, actualC, targetC, t1, t2) {
+  const svg = $("gearSvg");
+  const W = 360, H = 200;
+  const sumR = (d1 + d2) / 2 || 1;
+  const scale = Math.min(180 / sumR, 60 / Math.max(d1 / 2, d2 / 2, 1));
+  const r1 = Math.max(14, (d1 / 2) * scale);
+  const r2 = Math.max(14, (d2 / 2) * scale);
+  const dist = r1 + r2;
+
+  const cx1 = (W - dist) / 2;
+  const cx2 = cx1 + dist;
+  const cy = H / 2 - 4;
+
+  $("gearSvgBadge").textContent = `${t1}T / ${t2}T`;
+
+  svg.innerHTML = `
+    <circle cx="${cx1}" cy="${cy}" r="${r1}" fill="rgba(59,130,246,0.14)" stroke="#3b82f6" stroke-width="2"/>
+    <circle cx="${cx1}" cy="${cy}" r="3.5" fill="#3b82f6"/>
+    <text x="${cx1}" y="${cy - r1 - 7}" fill="#e2e8f0" font-size="10" font-family="JetBrains Mono, monospace" text-anchor="middle" font-weight="600">${t1}T</text>
+    <circle cx="${cx2}" cy="${cy}" r="${r2}" fill="rgba(16,185,129,0.14)" stroke="#10b981" stroke-width="2"/>
+    <circle cx="${cx2}" cy="${cy}" r="3.5" fill="#10b981"/>
+    <text x="${cx2}" y="${cy - r2 - 7}" fill="#e2e8f0" font-size="10" font-family="JetBrains Mono, monospace" text-anchor="middle" font-weight="600">${t2}T</text>
+    <line x1="${cx1}" y1="${cy}" x2="${cx2}" y2="${cy}" stroke="#64748b" stroke-width="1" stroke-dasharray="3 2"/>
+    <text x="${(cx1+cx2)/2}" y="${H - 8}" fill="#94a3b8" font-size="9.5" font-family="JetBrains Mono, monospace" text-anchor="middle">${actualC.toFixed(2)} mm</text>
+  `;
+}
+
+// ============================================================================
+// GEAR GENERATOR TAB (Spur, Helical, Herringbone)
+// ============================================================================
+function updateGearGenPreview() {
+  const style = $("genGearType").value;
+  const teeth = Math.max(6, Math.min(250, parseInt($("genGearTeeth").value, 10) || 24));
+  const mod = Math.max(0.2, parseFloat($("genGearModule").value) || 1.0);
+  const bore = Math.max(1, parseFloat($("genGearBore").value) || 8);
+  const helix = Math.max(5, Math.min(45, parseFloat($("genGearHelix").value) || 20));
+  const hand = $("genGearHand").value;
+
+  const isAngled = style === "helical" || style === "herringbone";
+  $("genHelixAngleWrap").classList.toggle("hidden", !isAngled);
+  $("genHelixHandWrap").classList.toggle("hidden", style !== "helical");
+
+  const pitchDia = mod * teeth;
+  const outerDia = mod * (teeth + 2);
+  const rootDia = Math.max(bore + 1.2, mod * (teeth - 2.5));
+
+  $("genGearPitchDia").textContent = pitchDia.toFixed(2) + " mm";
+  $("genGearOuterDia").textContent = outerDia.toFixed(2) + " mm";
+  $("genGearRootDia").textContent = rootDia.toFixed(2) + " mm";
+
+  const labelMap = { spur: "Spur", helical: `Helical (${helix}° ${hand === 'right' ? 'RH' : 'LH'})`, herringbone: `Herringbone (${helix}°)` };
+  $("genGearSummaryBadge").textContent = `${labelMap[style]} · ${teeth}T`;
+
+  // Draw crisp 2D gear profile SVG
+  const svg = $("genGearSvg");
+  const cx = 180, cy = 110;
+  const rOuter = 82;
+  const rRoot = rOuter * (rootDia / outerDia);
+  const rPitch = rOuter * (pitchDia / outerDia);
+  const rBore = Math.max(8, rOuter * (bore / outerDia));
+
+  let pts = [];
+  const drawTeeth = Math.min(teeth, 64);
+  const step = (2 * Math.PI) / drawTeeth;
+  for (let i = 0; i < drawTeeth; i++) {
+    const a0 = i * step;
+    const a1 = a0 + step * 0.20;
+    const a2 = a0 + step * 0.34;
+    const a3 = a0 + step * 0.66;
+    const a4 = a0 + step * 0.80;
+    pts.push(`${(cx + rRoot * Math.cos(a0)).toFixed(1)},${(cy + rRoot * Math.sin(a0)).toFixed(1)}`);
+    pts.push(`${(cx + rRoot * Math.cos(a1)).toFixed(1)},${(cy + rRoot * Math.sin(a1)).toFixed(1)}`);
+    pts.push(`${(cx + rOuter * Math.cos(a2)).toFixed(1)},${(cy + rOuter * Math.sin(a2)).toFixed(1)}`);
+    pts.push(`${(cx + rOuter * Math.cos(a3)).toFixed(1)},${(cy + rOuter * Math.sin(a3)).toFixed(1)}`);
+    pts.push(`${(cx + rRoot * Math.cos(a4)).toFixed(1)},${(cy + rRoot * Math.sin(a4)).toFixed(1)}`);
+  }
+
+  // Visual tooth slant indicator lines for helical/herringbone
+  let styleOverlay = "";
+  if (style === "helical") {
+    const dir = hand === "right" ? 1 : -1;
+    styleOverlay = `<path d="M ${cx - rPitch*0.65} ${cy - 14*dir} L ${cx + rPitch*0.65} ${cy + 14*dir}" stroke="#60a5fa" stroke-width="1.5" stroke-dasharray="4 3"/>`;
+  } else if (style === "herringbone") {
+    styleOverlay = `<polyline points="${cx - rPitch*0.65},${cy - 12} ${cx},${cy + 8} ${cx + rPitch*0.65},${cy - 12}" fill="none" stroke="#60a5fa" stroke-width="1.5"/>`;
+  }
+
+  svg.innerHTML = `
+    <polygon points="${pts.join(" ")}" fill="rgba(59,130,246,0.16)" stroke="#3b82f6" stroke-width="1.6"/>
+    <circle cx="${cx}" cy="${cy}" r="${rPitch.toFixed(1)}" fill="none" stroke="#64748b" stroke-width="1" stroke-dasharray="3 3"/>
+    <circle cx="${cx}" cy="${cy}" r="${rBore.toFixed(1)}" fill="#080c14" stroke="#94a3b8" stroke-width="1.5"/>
+    ${styleOverlay}
+  `;
+}
+
+["genGearType", "genGearTeeth", "genGearModule", "genGearThick", "genGearBore", "genGearHelix", "genGearHand"].forEach(id => {
+  $(id).addEventListener("input", updateGearGenPreview);
+});
+
+// ============================================================================
+// BELT GENERATOR TAB (HTD 5mm, GT2 2mm, Custom Pitch)
+// ============================================================================
+function getGenBeltPitch() {
+  const prof = $("genBeltProfile").value;
+  if (prof === "htd5") return 5.0;
+  if (prof === "gt2") return 2.0;
+  return Math.max(0.5, parseFloat($("genBeltCustomPitch").value) || 3.0);
+}
+
+function updateBeltGenPreview() {
+  const prof = $("genBeltProfile").value;
+  $("genBeltCustomPitchWrap").classList.toggle("hidden", prof !== "custom");
+
+  const pitch = getGenBeltPitch();
+  const teeth = Math.max(12, Math.min(500, parseInt($("genBeltTeeth").value, 10) || 80));
+  const pitchLen = teeth * pitch;
+  const loopDia = pitchLen / Math.PI;
+  const backing = prof === "gt2" ? 0.75 : (prof === "htd5" ? 1.80 : Math.max(0.6, pitch * 0.36));
+
+  $("genBeltPitchLen").textContent = pitchLen.toFixed(2) + " mm";
+  $("genBeltLoopDia").textContent = loopDia.toFixed(2) + " mm";
+  $("genBeltBacking").textContent = backing.toFixed(2) + " mm";
+
+  const nameMap = { htd5: "HTD 5mm", gt2: "GT2 2mm", custom: `${pitch}mm Pitch` };
+  $("genBeltSummaryBadge").textContent = `${nameMap[prof]} · ${teeth}T`;
+
+  // Draw closed-loop belt SVG preview
+  const svg = $("genBeltSvg");
+  const cx = 180, cy = 110;
+  const rOuter = 82;
+  const rInner = 71;
+  const rToothTip = 65;
+
+  let innerPts = [];
+  const drawTeeth = Math.min(teeth, 72);
+  const step = (2 * Math.PI) / drawTeeth;
+  for (let i = 0; i < drawTeeth; i++) {
+    const a0 = i * step;
+    const a1 = a0 + step * 0.22;
+    const a2 = a0 + step * 0.36;
+    const a3 = a0 + step * 0.64;
+    const a4 = a0 + step * 0.78;
+    innerPts.push(`${(cx + rInner * Math.cos(a0)).toFixed(1)},${(cy + rInner * Math.sin(a0)).toFixed(1)}`);
+    innerPts.push(`${(cx + rInner * Math.cos(a1)).toFixed(1)},${(cy + rInner * Math.sin(a1)).toFixed(1)}`);
+    innerPts.push(`${(cx + rToothTip * Math.cos(a2)).toFixed(1)},${(cy + rToothTip * Math.sin(a2)).toFixed(1)}`);
+    innerPts.push(`${(cx + rToothTip * Math.cos(a3)).toFixed(1)},${(cy + rToothTip * Math.sin(a3)).toFixed(1)}`);
+    innerPts.push(`${(cx + rInner * Math.cos(a4)).toFixed(1)},${(cy + rInner * Math.sin(a4)).toFixed(1)}`);
+  }
+
+  svg.innerHTML = `
+    <circle cx="${cx}" cy="${cy}" r="${rOuter}" fill="rgba(59,130,246,0.16)" stroke="#3b82f6" stroke-width="1.8"/>
+    <polygon points="${innerPts.join(" ")}" fill="#080c14" stroke="#3b82f6" stroke-width="1.4"/>
+    <text x="${cx}" y="${cy - 4}" fill="#e2e8f0" font-size="11" font-family="JetBrains Mono, monospace" text-anchor="middle" font-weight="600">${teeth}T Belt</text>
+    <text x="${cx}" y="${cy + 12}" fill="#94a3b8" font-size="9.5" font-family="JetBrains Mono, monospace" text-anchor="middle">${pitchLen.toFixed(1)} mm loop</text>
+  `;
+}
+
+["genBeltProfile", "genBeltCustomPitch", "genBeltTeeth", "genBeltWidth"].forEach(id => {
+  $(id).addEventListener("input", updateBeltGenPreview);
+});
+
+// ============================================================================
+// ISO 10303-21 (AP214) WATERTIGHT 3D STEP CAD GENERATOR
+// Supports:
+//  - Spur, Helical, and Herringbone Gears (multi-slice twisted B-Rep solid)
+//  - Pulleys (extruded toothed profile with bore)
+//  - Closed-Loop Timing Belts (outer smooth backing + inner toothed profile)
+// ============================================================================
+function buildClosedPolygonPoints(teeth, rBase, rTip, outward = true) {
+  const pts = [];
+  const N = Math.max(6, Math.min(200, Math.round(teeth)));
+  const stepAng = (2 * Math.PI) / N;
+  for (let i = 0; i < N; i++) {
+    const a0 = i * stepAng;
+    const a1 = a0 + stepAng * 0.20;
+    const a2 = a0 + stepAng * 0.34;
+    const a3 = a0 + stepAng * 0.66;
+    const a4 = a0 + stepAng * 0.80;
+    pts.push([rBase * Math.cos(a0), rBase * Math.sin(a0)]);
+    pts.push([rBase * Math.cos(a1), rBase * Math.sin(a1)]);
+    pts.push([rTip * Math.cos(a2), rTip * Math.sin(a2)]);
+    pts.push([rTip * Math.cos(a3), rTip * Math.sin(a3)]);
+    pts.push([rBase * Math.cos(a4), rBase * Math.sin(a4)]);
+  }
+  return pts;
+}
+
+function rotatePt([x, y], ang) {
+  const c = Math.cos(ang), s = Math.sin(ang);
+  return [x * c - y * s, x * s + y * c];
+}
+
+// Generates a watertight Spur, Helical, or Herringbone Gear / Pulley STEP
+function generateGearOrPulleySTEP({
+  partName,
+  teeth,
+  pitchDiameter,
+  outerDiameter,
+  rootDiameter,
+  boreDiameter,
+  thickness,
+  style = "spur",
+  helixAngleDeg = 0,
+  helixHand = "right"
+}) {
+  const rOuter = outerDiameter / 2;
+  const rRoot = Math.max(boreDiameter / 2 + 0.6, rootDiameter / 2);
+  const rBore = Math.max(0.5, Math.min(rRoot - 0.4, boreDiameter / 2));
+
+  const basePts = buildClosedPolygonPoints(teeth, rRoot, rOuter);
+  const M = basePts.length;
+
+  // Determine Z layers & twist angles
+  let zLevels = [0, thickness];
+  let twistAngles = [0, 0];
+
+  if (style === "helical" && helixAngleDeg > 0) {
+    const beta = (helixAngleDeg * Math.PI) / 180;
+    const totalTwist = ((thickness * Math.tan(beta)) / (pitchDiameter / 2)) * (helixHand === "right" ? 1 : -1);
+    const steps = Math.max(4, Math.min(12, Math.ceil(Math.abs(totalTwist) / 0.12)));
+    zLevels = [];
+    twistAngles = [];
+    for (let s = 0; s <= steps; s++) {
+      const f = s / steps;
+      zLevels.push(thickness * f);
+      twistAngles.push(totalTwist * f);
+    }
+  } else if (style === "herringbone" && helixAngleDeg > 0) {
+    const beta = (helixAngleDeg * Math.PI) / 180;
+    const halfThick = thickness / 2;
+    const halfTwist = (halfThick * Math.tan(beta)) / (pitchDiameter / 2);
+    const halfSteps = Math.max(3, Math.min(6, Math.ceil(Math.abs(halfTwist) / 0.12)));
+    zLevels = [];
+    twistAngles = [];
+    for (let s = 0; s <= halfSteps; s++) {
+      const f = s / halfSteps;
+      zLevels.push(halfThick * f);
+      twistAngles.push(halfTwist * f);
+    }
+    for (let s = 1; s <= halfSteps; s++) {
+      const f = s / halfSteps;
+      zLevels.push(halfThick + halfThick * f);
+      twistAngles.push(halfTwist * (1 - f));
+    }
+  }
+
+  const L = zLevels.length; // Number of Z slices (>= 2)
+  let id = 1;
+  const lines = [];
+  const add = stmt => { const cur = id++; lines.push(`#${cur} = ${stmt};`); return cur; };
+  const fmt = n => { const s = Number(n).toFixed(6); return s.includes(".") ? s : s + ".0"; };
+
+  const appCtx = add(`APPLICATION_CONTEXT('automotive design')`);
+  add(`APPLICATION_PROTOCOL_DEFINITION('international standard','automotive_design',2000,#${appCtx})`);
+  const prodCtx = add(`PRODUCT_CONTEXT('',#${appCtx},'mechanical')`);
+  const prod = add(`PRODUCT('${partName}','${partName}','',(#${prodCtx}))`);
+  const pdf = add(`PRODUCT_DEFINITION_FORMATION('','',#${prod})`);
+  const pdCtx = add(`PRODUCT_DEFINITION_CONTEXT('part definition',#${appCtx},'design')`);
+  const pd = add(`PRODUCT_DEFINITION('design','',#${pdf},#${pdCtx})`);
+  const pds = add(`PRODUCT_DEFINITION_SHAPE('','',#${pd})`);
+
+  const origin = add(`CARTESIAN_POINT('',(0.0,0.0,0.0))`);
+  const dirZ = add(`DIRECTION('',(0.0,0.0,1.0))`);
+  const dirX = add(`DIRECTION('',(1.0,0.0,0.0))`);
+  const dirNegZ = add(`DIRECTION('',(0.0,0.0,-1.0))`);
+  const worldAxis = add(`AXIS2_PLACEMENT_3D('',#${origin},#${dirZ},#${dirX})`);
+
+  const lenUnit = add(`(LENGTH_UNIT()NAMED_UNIT(*)SI_UNIT(.MILLI.,.METRE.))`);
+  const angUnit = add(`(NAMED_UNIT(*)PLANE_ANGLE_UNIT()SI_UNIT($,.RADIAN.))`);
+  const solUnit = add(`(NAMED_UNIT(*)SI_UNIT($,.STERADIAN.)SOLID_ANGLE_UNIT())`);
+  const uncert = add(`UNCERTAINTY_MEASURE_WITH_UNIT(LENGTH_MEASURE(1.0E-5),#${lenUnit},'distance_accuracy_value','confusion accuracy')`);
+  const geomCtx = add(`(GEOMETRIC_REPRESENTATION_CONTEXT(3)GLOBAL_UNCERTAINTY_ASSIGNED_CONTEXT((#${uncert}))GLOBAL_UNIT_ASSIGNED_CONTEXT((#${lenUnit},#${angUnit},#${solUnit}))REPRESENTATION_CONTEXT('Context #1','3D Context with UNIT and UNCERTAINTY'))`);
+
+  // Create vertices at each Z slice
+  const sliceCoords = [];
+  const sliceVerts = [];
+  for (let s = 0; s < L; s++) {
+    const z = zLevels[s];
+    const ang = twistAngles[s];
+    const coords = [];
+    const verts = [];
+    for (let i = 0; i < M; i++) {
+      const [rx, ry] = rotatePt(basePts[i], ang);
+      coords.push([rx, ry, z]);
+      const cp = add(`CARTESIAN_POINT('',(${fmt(rx)},${fmt(ry)},${fmt(z)}))`);
+      verts.push(add(`VERTEX_POINT('',#${cp})`));
+    }
+    sliceCoords.push(coords);
+    sliceVerts.push(verts);
+  }
+
+  // Horizontal edges per slice & vertical/helical edges between slices
+  const horizEdges = [];
+  for (let s = 0; s < L; s++) {
+    const edges = [];
+    for (let i = 0; i < M; i++) {
+      const next = (i + 1) % M;
+      const [x0, y0, z0] = sliceCoords[s][i];
+      const [x1, y1] = sliceCoords[s][next];
+      const dx = x1 - x0, dy = y1 - y0;
+      const len = Math.hypot(dx, dy) || 1;
+      const cp = add(`CARTESIAN_POINT('',(${fmt(x0)},${fmt(y0)},${fmt(z0)}))`);
+      const d = add(`DIRECTION('',(${fmt(dx / len)},${fmt(dy / len)},0.0))`);
+      const v = add(`VECTOR('',#${d},${fmt(len)})`);
+      const line = add(`LINE('',#${cp},#${v})`);
+      edges.push(add(`EDGE_CURVE('',#${sliceVerts[s][i]},#${sliceVerts[s][next]},#${line},.T.)`));
+    }
+    horizEdges.push(edges);
+  }
+
+  const stepEdges = [];
+  for (let s = 0; s < L - 1; s++) {
+    const edges = [];
+    for (let i = 0; i < M; i++) {
+      const [x0, y0, z0] = sliceCoords[s][i];
+      const [x1, y1, z1] = sliceCoords[s + 1][i];
+      const dx = x1 - x0, dy = y1 - y0, dz = z1 - z0;
+      const len = Math.hypot(dx, dy, dz) || 1;
+      const cp = add(`CARTESIAN_POINT('',(${fmt(x0)},${fmt(y0)},${fmt(z0)}))`);
+      const d = add(`DIRECTION('',(${fmt(dx / len)},${fmt(dy / len)},${fmt(dz / len)}))`);
+      const v = add(`VECTOR('',#${d},${fmt(len)})`);
+      const line = add(`LINE('',#${cp},#${v})`);
+      edges.push(add(`EDGE_CURVE('',#${sliceVerts[s][i]},#${sliceVerts[s + 1][i]},#${line},.T.)`));
+    }
+    stepEdges.push(edges);
+  }
+
+  const faces = [];
+
+  // Lateral faces (triangulated into 2 planar triangles per quad for exact planarity even when twisted)
+  for (let s = 0; s < L - 1; s++) {
+    for (let i = 0; i < M; i++) {
+      const next = (i + 1) % M;
+      const p00 = sliceCoords[s][i];
+      const p10 = sliceCoords[s][next];
+      const p11 = sliceCoords[s + 1][next];
+      const p01 = sliceCoords[s + 1][i];
+
+      if (style === "spur") {
+        // Exact planar quad
+        const dx = p10[0] - p00[0], dy = p10[1] - p00[1];
+        const len = Math.hypot(dx, dy) || 1;
+        const pOrigin = add(`CARTESIAN_POINT('',(${fmt(p00[0])},${fmt(p00[1])},${fmt(p00[2])}))`);
+        const pNorm = add(`DIRECTION('',(${fmt(dy / len)},${fmt(-dx / len)},0.0))`);
+        const pRef = add(`DIRECTION('',(${fmt(dx / len)},${fmt(dy / len)},0.0))`);
+        const plane = add(`PLANE('',#${add(`AXIS2_PLACEMENT_3D('',#${pOrigin},#${pNorm},#${pRef})`)})`);
+
+        const oe1 = add(`ORIENTED_EDGE('',*,*,#${horizEdges[s][i]},.T.)`);
+        const oe2 = add(`ORIENTED_EDGE('',*,*,#${stepEdges[s][next]},.T.)`);
+        const oe3 = add(`ORIENTED_EDGE('',*,*,#${horizEdges[s + 1][i]},.F.)`);
+        const oe4 = add(`ORIENTED_EDGE('',*,*,#${stepEdges[s][i]},.F.)`);
+        const loop = add(`EDGE_LOOP('',(#${oe1},#${oe2},#${oe3},#${oe4}))`);
+        faces.push(add(`ADVANCED_FACE('',(#${add(`FACE_OUTER_BOUND('',#${loop},.T.)`)}),#${plane},.T.)`));
+      } else {
+        // Diagonal edge p00 -> p11 splits twisted quad into two strictly planar triangles
+        const ddx = p11[0] - p00[0], ddy = p11[1] - p00[1], ddz = p11[2] - p00[2];
+        const dlen = Math.hypot(ddx, ddy, ddz) || 1;
+        const dcp = add(`CARTESIAN_POINT('',(${fmt(p00[0])},${fmt(p00[1])},${fmt(p00[2])}))`);
+        const dd = add(`DIRECTION('',(${fmt(ddx / dlen)},${fmt(ddy / dlen)},${fmt(ddz / dlen)}))`);
+        const dv = add(`VECTOR('',#${dd},${fmt(dlen)})`);
+        const diagEdge = add(`EDGE_CURVE('',#${sliceVerts[s][i]},#${sliceVerts[s + 1][next]},#${add(`LINE('',#${dcp},#${dv})`)},.T.)`);
+
+        // Triangle 1: p00 -> p10 -> p11
+        const ux1 = p10[0] - p00[0], uy1 = p10[1] - p00[1], uz1 = p10[2] - p00[2];
+        const vx1 = p11[0] - p00[0], vy1 = p11[1] - p00[1], vz1 = p11[2] - p00[2];
+        let nx1 = uy1 * vz1 - uz1 * vy1, ny1 = uz1 * vx1 - ux1 * vz1, nz1 = ux1 * vy1 - uy1 * vx1;
+        const nl1 = Math.hypot(nx1, ny1, nz1) || 1;
+        const ul1 = Math.hypot(ux1, uy1, uz1) || 1;
+        const pl1 = add(`PLANE('',#${add(`AXIS2_PLACEMENT_3D('',#${dcp},#${add(`DIRECTION('',(${fmt(nx1/nl1)},${fmt(ny1/nl1)},${fmt(nz1/nl1)}))`)},#${add(`DIRECTION('',(${fmt(ux1/ul1)},${fmt(uy1/ul1)},${fmt(uz1/ul1)}))`)})`)})`);
+        const t1e1 = add(`ORIENTED_EDGE('',*,*,#${horizEdges[s][i]},.T.)`);
+        const t1e2 = add(`ORIENTED_EDGE('',*,*,#${stepEdges[s][next]},.T.)`);
+        const t1e3 = add(`ORIENTED_EDGE('',*,*,#${diagEdge},.F.)`);
+        faces.push(add(`ADVANCED_FACE('',(#${add(`FACE_OUTER_BOUND('',#${add(`EDGE_LOOP('',(#${t1e1},#${t1e2},#${t1e3}))`)},.T.)`)}),#${pl1},.T.)`));
+
+        // Triangle 2: p00 -> p11 -> p01
+        const ux2 = p11[0] - p00[0], uy2 = p11[1] - p00[1], uz2 = p11[2] - p00[2];
+        const vx2 = p01[0] - p00[0], vy2 = p01[1] - p00[1], vz2 = p01[2] - p00[2];
+        let nx2 = uy2 * vz2 - uz2 * vy2, ny2 = uz2 * vx2 - ux2 * vz2, nz2 = ux2 * vy2 - uy2 * vx2;
+        const nl2 = Math.hypot(nx2, ny2, nz2) || 1;
+        const ul2 = Math.hypot(ux2, uy2, uz2) || 1;
+        const pl2 = add(`PLANE('',#${add(`AXIS2_PLACEMENT_3D('',#${dcp},#${add(`DIRECTION('',(${fmt(nx2/nl2)},${fmt(ny2/nl2)},${fmt(nz2/nl2)}))`)},#${add(`DIRECTION('',(${fmt(ux2/ul2)},${fmt(uy2/ul2)},${fmt(uz2/ul2)}))`)})`)})`);
+        const t2e1 = add(`ORIENTED_EDGE('',*,*,#${diagEdge},.T.)`);
+        const t2e2 = add(`ORIENTED_EDGE('',*,*,#${horizEdges[s + 1][i]},.F.)`);
+        const t2e3 = add(`ORIENTED_EDGE('',*,*,#${stepEdges[s][i]},.F.)`);
+        faces.push(add(`ADVANCED_FACE('',(#${add(`FACE_OUTER_BOUND('',#${add(`EDGE_LOOP('',(#${t2e1},#${t2e2},#${t2e3}))`)},.T.)`)}),#${pl2},.T.)`));
+      }
+    }
+  }
+
+  // Bore Cylinder (z = 0 to thickness)
+  const zTop = zLevels[L - 1];
+  const borePtBot = add(`CARTESIAN_POINT('',(${fmt(rBore)},0.0,0.0))`);
+  const borePtTop = add(`CARTESIAN_POINT('',(${fmt(rBore)},0.0,${fmt(zTop)}))`);
+  const boreVertBot = add(`VERTEX_POINT('',#${borePtBot})`);
+  const boreVertTop = add(`VERTEX_POINT('',#${borePtTop})`);
+  const boreCenterBot = add(`CARTESIAN_POINT('',(0.0,0.0,0.0))`);
+  const boreCenterTop = add(`CARTESIAN_POINT('',(0.0,0.0,${fmt(zTop)}))`);
+  const boreCircleBot = add(`CIRCLE('',#${add(`AXIS2_PLACEMENT_3D('',#${boreCenterBot},#${dirZ},#${dirX})`)},${fmt(rBore)})`);
+  const boreCircleTop = add(`CIRCLE('',#${add(`AXIS2_PLACEMENT_3D('',#${boreCenterTop},#${dirZ},#${dirX})`)},${fmt(rBore)})`);
+  const boreEdgeBot = add(`EDGE_CURVE('',#${boreVertBot},#${boreVertBot},#${boreCircleBot},.T.)`);
+  const boreEdgeTop = add(`EDGE_CURVE('',#${boreVertTop},#${boreVertTop},#${boreCircleTop},.T.)`);
+  const boreSeamEdge = add(`EDGE_CURVE('',#${boreVertBot},#${boreVertTop},#${add(`LINE('',#${borePtBot},#${add(`VECTOR('',#${dirZ},${fmt(zTop)})`)})`)},.T.)`);
+
+  const cylSurf = add(`CYLINDRICAL_SURFACE('',#${add(`AXIS2_PLACEMENT_3D('',#${boreCenterBot},#${dirZ},#${dirX})`)},${fmt(rBore)})`);
+  const bLoop = add(`EDGE_LOOP('',(#${add(`ORIENTED_EDGE('',*,*,#${boreEdgeBot},.T.)`)},#${add(`ORIENTED_EDGE('',*,*,#${boreSeamEdge},.T.)`)},#${add(`ORIENTED_EDGE('',*,*,#${boreEdgeTop},.F.)`)},#${add(`ORIENTED_EDGE('',*,*,#${boreSeamEdge},.F.)`)}))`);
+  faces.push(add(`ADVANCED_FACE('',(#${add(`FACE_OUTER_BOUND('',#${bLoop},.T.)`)}),#${cylSurf},.F.)`));
+
+  // Top & Bottom Planar Caps
+  const topPlane = add(`PLANE('',#${add(`AXIS2_PLACEMENT_3D('',#${boreCenterTop},#${dirZ},#${dirX})`)})`);
+  const topOuterLoop = add(`EDGE_LOOP('',(${horizEdges[L - 1].map(eid => `#${add(`ORIENTED_EDGE('',*,*,#${eid},.T.)`)}`).join(",")}))`);
+  const topHoleLoop = add(`EDGE_LOOP('',(#${add(`ORIENTED_EDGE('',*,*,#${boreEdgeTop},.F.)`)}))`);
+  faces.push(add(`ADVANCED_FACE('',(#${add(`FACE_OUTER_BOUND('',#${topOuterLoop},.T.)`)},#${add(`FACE_BOUND('',#${topHoleLoop},.T.)`)}),#${topPlane},.T.)`));
+
+  const botPlane = add(`PLANE('',#${add(`AXIS2_PLACEMENT_3D('',#${boreCenterBot},#${dirNegZ},#${dirX})`)})`);
+  const botOuterLoop = add(`EDGE_LOOP('',(${[...horizEdges[0]].reverse().map(eid => `#${add(`ORIENTED_EDGE('',*,*,#${eid},.F.)`)}`).join(",")}))`);
+  const botHoleLoop = add(`EDGE_LOOP('',(#${add(`ORIENTED_EDGE('',*,*,#${boreEdgeBot},.T.)`)}))`);
+  faces.push(add(`ADVANCED_FACE('',(#${add(`FACE_OUTER_BOUND('',#${botOuterLoop},.T.)`)},#${add(`FACE_BOUND('',#${botHoleLoop},.T.)`)}),#${botPlane},.T.)`));
+
+  const shell = add(`CLOSED_SHELL('',(${faces.map(f => `#${f}`).join(",")}))`);
+  const solid = add(`MANIFOLD_SOLID_BREP('${partName}',#${shell})`);
+  const shapeRep = add(`ADVANCED_BREP_SHAPE_REPRESENTATION('${partName}',(#${solid},#${worldAxis}),#${geomCtx})`);
+  add(`SHAPE_DEFINITION_REPRESENTATION(#${pds},#${shapeRep})`);
+
+  return wrapStepFile(partName, lines);
+}
+
+// Generates a watertight Closed-Loop Timing Belt STEP (outer cylinder + inner toothed loop)
+function generateTimingBeltSTEP({ partName, teeth, pitch, width }) {
+  const z0 = 0.0;
+  const z1 = Number(width.toFixed(6));
+  const pitchDia = (pitch * teeth) / Math.PI;
+  const rPitch = pitchDia / 2;
+  const toothHeight = pitch * 0.42;
+  const backingThick = Math.max(0.75, pitch * 0.36);
+
+  const rOuter = rPitch + backingThick;
+  const rRoot = rPitch;
+  const rToothTip = Math.max(2.0, rRoot - toothHeight);
+
+  // Inner toothed profile points (CCW order; hole bound uses reverse orientation)
+  const pts2D = buildClosedPolygonPoints(teeth, rRoot, rToothTip);
+  const M = pts2D.length;
+
+  let id = 1;
+  const lines = [];
+  const add = stmt => { const cur = id++; lines.push(`#${cur} = ${stmt};`); return cur; };
+  const fmt = n => { const s = Number(n).toFixed(6); return s.includes(".") ? s : s + ".0"; };
+
+  const appCtx = add(`APPLICATION_CONTEXT('automotive design')`);
+  add(`APPLICATION_PROTOCOL_DEFINITION('international standard','automotive_design',2000,#${appCtx})`);
+  const prodCtx = add(`PRODUCT_CONTEXT('',#${appCtx},'mechanical')`);
+  const prod = add(`PRODUCT('${partName}','${partName}','',(#${prodCtx}))`);
+  const pdf = add(`PRODUCT_DEFINITION_FORMATION('','',#${prod})`);
+  const pdCtx = add(`PRODUCT_DEFINITION_CONTEXT('part definition',#${appCtx},'design')`);
+  const pd = add(`PRODUCT_DEFINITION('design','',#${pdf},#${pdCtx})`);
+  const pds = add(`PRODUCT_DEFINITION_SHAPE('','',#${pd})`);
+
+  const origin = add(`CARTESIAN_POINT('',(0.0,0.0,0.0))`);
+  const dirZ = add(`DIRECTION('',(0.0,0.0,1.0))`);
+  const dirX = add(`DIRECTION('',(1.0,0.0,0.0))`);
+  const dirNegZ = add(`DIRECTION('',(0.0,0.0,-1.0))`);
+  const worldAxis = add(`AXIS2_PLACEMENT_3D('',#${origin},#${dirZ},#${dirX})`);
+
+  const lenUnit = add(`(LENGTH_UNIT()NAMED_UNIT(*)SI_UNIT(.MILLI.,.METRE.))`);
+  const angUnit = add(`(NAMED_UNIT(*)PLANE_ANGLE_UNIT()SI_UNIT($,.RADIAN.))`);
+  const solUnit = add(`(NAMED_UNIT(*)SI_UNIT($,.STERADIAN.)SOLID_ANGLE_UNIT())`);
+  const uncert = add(`UNCERTAINTY_MEASURE_WITH_UNIT(LENGTH_MEASURE(1.0E-5),#${lenUnit},'distance_accuracy_value','confusion accuracy')`);
+  const geomCtx = add(`(GEOMETRIC_REPRESENTATION_CONTEXT(3)GLOBAL_UNCERTAINTY_ASSIGNED_CONTEXT((#${uncert}))GLOBAL_UNIT_ASSIGNED_CONTEXT((#${lenUnit},#${angUnit},#${solUnit}))REPRESENTATION_CONTEXT('Context #1','3D Context with UNIT and UNCERTAINTY'))`);
+
+  // Inner toothed profile vertices & edges
+  const botVerts = [], topVerts = [];
+  for (let i = 0; i < M; i++) {
+    const [x, y] = pts2D[i];
+    botVerts.push(add(`VERTEX_POINT('',#${add(`CARTESIAN_POINT('',(${fmt(x)},${fmt(y)},${fmt(z0)}))`)})`));
+    topVerts.push(add(`VERTEX_POINT('',#${add(`CARTESIAN_POINT('',(${fmt(x)},${fmt(y)},${fmt(z1)}))`)})`));
+  }
+
+  const botEdges = [], topEdges = [], vertEdges = [];
+  for (let i = 0; i < M; i++) {
+    const next = (i + 1) % M;
+    const [x0, y0] = pts2D[i];
+    const [x1, y1] = pts2D[next];
+    const dx = x1 - x0, dy = y1 - y0;
+    const len = Math.hypot(dx, dy) || 1;
+    const cpB = add(`CARTESIAN_POINT('',(${fmt(x0)},${fmt(y0)},${fmt(z0)}))`);
+    const cpT = add(`CARTESIAN_POINT('',(${fmt(x0)},${fmt(y0)},${fmt(z1)}))`);
+    const d = add(`DIRECTION('',(${fmt(dx / len)},${fmt(dy / len)},0.0))`);
+    const v = add(`VECTOR('',#${d},${fmt(len)})`);
+    botEdges.push(add(`EDGE_CURVE('',#${botVerts[i]},#${botVerts[next]},#${add(`LINE('',#${cpB},#${v})`)},.T.)`));
+    topEdges.push(add(`EDGE_CURVE('',#${topVerts[i]},#${topVerts[next]},#${add(`LINE('',#${cpT},#${v})`)},.T.)`));
+    vertEdges.push(add(`EDGE_CURVE('',#${botVerts[i]},#${topVerts[i]},#${add(`LINE('',#${cpB},#${add(`VECTOR('',#${dirZ},${fmt(z1)})`)})`)},.T.)`));
+  }
+
+  const faces = [];
+
+  // Inner toothed lateral faces (inward-facing normals -> reverse edge loop orientation)
+  for (let i = 0; i < M; i++) {
+    const next = (i + 1) % M;
+    const [x0, y0] = pts2D[i];
+    const [x1, y1] = pts2D[next];
+    const dx = x1 - x0, dy = y1 - y0;
+    const len = Math.hypot(dx, dy) || 1;
+    const pOrigin = add(`CARTESIAN_POINT('',(${fmt(x0)},${fmt(y0)},${fmt(z0)}))`);
+    // Inward normal for CCW polygon is (-dy/len, dx/len, 0)
+    const pNorm = add(`DIRECTION('',(${fmt(-dy / len)},${fmt(dx / len)},0.0))`);
+    const pRef = add(`DIRECTION('',(${fmt(-dx / len)},${fmt(-dy / len)},0.0))`);
+    const plane = add(`PLANE('',#${add(`AXIS2_PLACEMENT_3D('',#${pOrigin},#${pNorm},#${pRef})`)})`);
+
+    const oe1 = add(`ORIENTED_EDGE('',*,*,#${botEdges[i]},.F.)`);
+    const oe2 = add(`ORIENTED_EDGE('',*,*,#${vertEdges[next]},.T.)`);
+    const oe3 = add(`ORIENTED_EDGE('',*,*,#${topEdges[i]},.T.)`);
+    const oe4 = add(`ORIENTED_EDGE('',*,*,#${vertEdges[i]},.F.)`);
+    const loop = add(`EDGE_LOOP('',(#${oe1},#${oe2},#${oe3},#${oe4}))`);
+    faces.push(add(`ADVANCED_FACE('',(#${add(`FACE_OUTER_BOUND('',#${loop},.T.)`)}),#${plane},.T.)`));
+  }
+
+  // Outer Cylindrical Backing Face (outward-facing normal -> .T. sense)
+  const outPtBot = add(`CARTESIAN_POINT('',(${fmt(rOuter)},0.0,0.0))`);
+  const outPtTop = add(`CARTESIAN_POINT('',(${fmt(rOuter)},0.0,${fmt(z1)}))`);
+  const outVertBot = add(`VERTEX_POINT('',#${outPtBot})`);
+  const outVertTop = add(`VERTEX_POINT('',#${outPtTop})`);
+  const centerBot = add(`CARTESIAN_POINT('',(0.0,0.0,0.0))`);
+  const centerTop = add(`CARTESIAN_POINT('',(0.0,0.0,${fmt(z1)}))`);
+  const outCircleBot = add(`CIRCLE('',#${add(`AXIS2_PLACEMENT_3D('',#${centerBot},#${dirZ},#${dirX})`)},${fmt(rOuter)})`);
+  const outCircleTop = add(`CIRCLE('',#${add(`AXIS2_PLACEMENT_3D('',#${centerTop},#${dirZ},#${dirX})`)},${fmt(rOuter)})`);
+  const outEdgeBot = add(`EDGE_CURVE('',#${outVertBot},#${outVertBot},#${outCircleBot},.T.)`);
+  const outEdgeTop = add(`EDGE_CURVE('',#${outVertTop},#${outVertTop},#${outCircleTop},.T.)`);
+  const outSeamEdge = add(`EDGE_CURVE('',#${outVertBot},#${outVertTop},#${add(`LINE('',#${outPtBot},#${add(`VECTOR('',#${dirZ},${fmt(z1)})`)})`)},.T.)`);
+
+  const cylSurf = add(`CYLINDRICAL_SURFACE('',#${add(`AXIS2_PLACEMENT_3D('',#${centerBot},#${dirZ},#${dirX})`)},${fmt(rOuter)})`);
+  const outLoop = add(`EDGE_LOOP('',(#${add(`ORIENTED_EDGE('',*,*,#${outEdgeBot},.T.)`)},#${add(`ORIENTED_EDGE('',*,*,#${outSeamEdge},.T.)`)},#${add(`ORIENTED_EDGE('',*,*,#${outEdgeTop},.F.)`)},#${add(`ORIENTED_EDGE('',*,*,#${outSeamEdge},.F.)`)}))`);
+  faces.push(add(`ADVANCED_FACE('',(#${add(`FACE_OUTER_BOUND('',#${outLoop},.T.)`)}),#${cylSurf},.T.)`));
+
+  // Top & Bottom Annular Caps
+  const topPlane = add(`PLANE('',#${add(`AXIS2_PLACEMENT_3D('',#${centerTop},#${dirZ},#${dirX})`)})`);
+  const topOuterLoop = add(`EDGE_LOOP('',(#${add(`ORIENTED_EDGE('',*,*,#${outEdgeTop},.T.)`)}))`);
+  const topInnerLoop = add(`EDGE_LOOP('',(${[...topEdges].reverse().map(eid => `#${add(`ORIENTED_EDGE('',*,*,#${eid},.F.)`)}`).join(",")}))`);
+  faces.push(add(`ADVANCED_FACE('',(#${add(`FACE_OUTER_BOUND('',#${topOuterLoop},.T.)`)},#${add(`FACE_BOUND('',#${topInnerLoop},.T.)`)}),#${topPlane},.T.)`));
+
+  const botPlane = add(`PLANE('',#${add(`AXIS2_PLACEMENT_3D('',#${centerBot},#${dirNegZ},#${dirX})`)})`);
+  const botOuterLoop = add(`EDGE_LOOP('',(#${add(`ORIENTED_EDGE('',*,*,#${outEdgeBot},.F.)`)}))`);
+  const botInnerLoop = add(`EDGE_LOOP('',(${botEdges.map(eid => `#${add(`ORIENTED_EDGE('',*,*,#${eid},.T.)`)}`).join(",")}))`);
+  faces.push(add(`ADVANCED_FACE('',(#${add(`FACE_OUTER_BOUND('',#${botOuterLoop},.T.)`)},#${add(`FACE_BOUND('',#${botInnerLoop},.T.)`)}),#${botPlane},.T.)`));
+
+  const shell = add(`CLOSED_SHELL('',(${faces.map(f => `#${f}`).join(",")}))`);
+  const solid = add(`MANIFOLD_SOLID_BREP('${partName}',#${shell})`);
+  const shapeRep = add(`ADVANCED_BREP_SHAPE_REPRESENTATION('${partName}',(#${solid},#${worldAxis}),#${geomCtx})`);
+  add(`SHAPE_DEFINITION_REPRESENTATION(#${pds},#${shapeRep})`);
+
+  return wrapStepFile(partName, lines);
+}
+
+function wrapStepFile(partName, lines) {
+  const timestamp = new Date().toISOString().split(".")[0];
+  return [
+    "ISO-10303-21;",
+    "HEADER;",
+    `FILE_DESCRIPTION(('MechanismCalc CAD Export: ${partName}'),'2;1');`,
+    `FILE_NAME('${partName}.step','${timestamp}',('MechanismCalc'),('MechanismCalc'),'MechanismCalc','MechanismCalc','');`,
+    "FILE_SCHEMA(('AUTOMOTIVE_DESIGN { 1 0 10303 214 1 1 1 1 }'));",
+    "ENDSEC;",
+    "DATA;",
+    ...lines,
+    "ENDSEC;",
+    "END-ISO-10303-21;"
+  ].join("\n");
+}
+
+function downloadStepFile(filename, content) {
+  const blob = new Blob([content], { type: "application/step;charset=utf-8" });
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement("a");
+  a.href = url;
+  a.download = filename;
+  document.body.appendChild(a);
+  a.click();
+  setTimeout(() => { document.body.removeChild(a); URL.revokeObjectURL(url); }, 150);
+  showToast(`Downloaded ${filename}`, "success");
+}
+
+// ============================================================================
+// DOWNLOAD BUTTON HANDLERS
+// ============================================================================
+
+// Belt Calculator: Export Belt .STEP
+$("exportCalcBeltStepBtn").onclick = () => {
+  const { idealTeeth, pitch, sys } = currentBeltCalcState;
+  const width = Math.max(2, parseFloat($("calcBeltWidth").value) || 15);
+  const tag = sys === "htd5" ? "HTD5mm" : sys === "gt2" ? "GT2" : `P${pitch}mm`;
+  const partName = `Belt_${tag}_${idealTeeth}T_W${width}mm`;
+  downloadStepFile(`${partName}.step`, generateTimingBeltSTEP({ partName, teeth: idealTeeth, pitch, width }));
+};
+
+// Belt Calculator: Export Pulleys .STEP
+function exportCalcPulley(which) {
+  const { a, b, pitch, sys } = currentBeltCalcState;
+  const teeth = which === "p1" ? a : b;
+  const width = Math.max(2, parseFloat($("calcBeltWidth").value) || 15);
+  const bore = 8;
+  const pitchDia = (pitch * teeth) / Math.PI;
+  const pld = sys === "gt2" ? 0.254 : (sys === "htd5" ? 0.57 : pitch * 0.11);
+  const outerDia = Math.max(bore + 2, pitchDia - 2 * pld);
+  const rootDia = Math.max(bore + 1.2, outerDia - 2 * (pitch * 0.42));
+  const tag = sys === "htd5" ? "HTD5mm" : sys === "gt2" ? "GT2" : `P${pitch}mm`;
+  const partName = `Pulley_${tag}_${teeth}T`;
+  downloadStepFile(`${partName}.step`, generateGearOrPulleySTEP({
+    partName, teeth, pitchDiameter: pitchDia, outerDiameter: outerDia, rootDiameter: rootDia, boreDiameter: bore, thickness: width
+  }));
+}
+$("exportCalcP1StepBtn").onclick = () => exportCalcPulley("p1");
+$("exportCalcP2StepBtn").onclick = () => exportCalcPulley("p2");
+
+// Gear Calculator: Export Gear 1 & Gear 2 .STEP
+function exportCheckedGear(which) {
+  const teeth = Math.max(4, parseInt($(which === "g1" ? "customT1" : "customT2").value, 10) || 20);
+  const m = Math.max(0.1, parseFloat($("customModCheck").value) || 0.8);
+  const bore = 8;
+  const pitchDia = m * teeth;
+  const outerDia = m * (teeth + 2);
+  const rootDia = Math.max(bore + 1.2, m * (teeth - 2.5));
+  const partName = `Gear_${teeth}T_MOD${String(m).replace(".", "_")}`;
+  downloadStepFile(`Gear_${teeth}T_MOD${m}.step`, generateGearOrPulleySTEP({
+    partName, teeth, pitchDiameter: pitchDia, outerDiameter: outerDia, rootDiameter: rootDia, boreDiameter: bore, thickness: 8
+  }));
+}
+$("exportGear1StepBtn").onclick = () => exportCheckedGear("g1");
+$("exportGear2StepBtn").onclick = () => exportCheckedGear("g2");
+
+// Gear Generator Tab: Download .STEP
+$("downloadGenGearBtn").onclick = () => {
+  const style = $("genGearType").value;
+  const teeth = Math.max(6, Math.min(250, parseInt($("genGearTeeth").value, 10) || 24));
+  const m = Math.max(0.2, parseFloat($("genGearModule").value) || 1.0);
+  const thickness = Math.max(1, parseFloat($("genGearThick").value) || 10);
+  const bore = Math.max(1, parseFloat($("genGearBore").value) || 8);
+  const helixAngleDeg = Math.max(5, Math.min(45, parseFloat($("genGearHelix").value) || 20));
+  const helixHand = $("genGearHand").value;
+
+  const pitchDia = m * teeth;
+  const outerDia = m * (teeth + 2);
+  const rootDia = Math.max(bore + 1.2, m * (teeth - 2.5));
+  const styleLabel = style.charAt(0).toUpperCase() + style.slice(1);
+  const partName = `${styleLabel}_Gear_${teeth}T_MOD${String(m).replace(".", "_")}`;
+
+  downloadStepFile(`${styleLabel}_Gear_${teeth}T_MOD${m}.step`, generateGearOrPulleySTEP({
+    partName,
+    teeth,
+    pitchDiameter: pitchDia,
+    outerDiameter: outerDia,
+    rootDiameter: rootDia,
+    boreDiameter: bore,
+    thickness,
+    style,
+    helixAngleDeg,
+    helixHand
+  }));
+};
+
+// Belt Generator Tab: Download .STEP
+$("downloadGenBeltBtn").onclick = () => {
+  const prof = $("genBeltProfile").value;
+  const pitch = getGenBeltPitch();
+  const teeth = Math.max(12, Math.min(500, parseInt($("genBeltTeeth").value, 10) || 80));
+  const width = Math.max(2, parseFloat($("genBeltWidth").value) || 15);
+  const tag = prof === "htd5" ? "HTD5mm" : prof === "gt2" ? "GT2_2mm" : `P${pitch}mm`;
+  const partName = `Belt_${tag}_${teeth}T_W${width}mm`;
+
+  downloadStepFile(`${partName}.step`, generateTimingBeltSTEP({
+    partName,
+    teeth,
+    pitch,
+    width
+  }));
+};
+
+// ============================================================================
+// PROJECT COST MANAGEMENT
+// ============================================================================
+function addPair(obj) {
+  if (obj.price === null) {
+    openModal({
+      title: "Estimated Price (Optional)",
+      desc: `Add "${obj.name}" to your project list.`,
+      fields: [{ id: "price", label: "Price (USD)", type: "number", min: "0", step: "0.01", placeholder: "e.g. 15.00" }],
+      confirmText: "Add",
+      onConfirm: vals => {
+        const raw = vals.price.trim();
+        addProject(obj.name, obj.details, raw === "" ? null : Math.max(0, Number(raw)), obj.sku);
+      }
+    });
+  } else {
+    addProject(obj.name, obj.details, obj.price, obj.sku);
+  }
+}
+
+function addProject(name, details, price, sku = "") {
+  project.push({ id: Date.now() + Math.random(), name, details, price, sku, qty: 1 });
+  updateHeaderBom();
+  renderProject();
+  showToast(`Added ${name}`, "success");
+}
+
+function updateHeaderBom() {
+  const known = project.reduce((s, p) => s + (p.price === null ? 0 : p.price * p.qty), 0);
+  const qty = project.reduce((s, p) => s + p.qty, 0);
+  $("headerBomTotal").textContent = usd(known);
+  $("headerBomCount").textContent = qty;
+}
+
+function renderProject() {
+  const box = $("projectItems");
+  if (!project.length) {
+    box.innerHTML = `<div class="py-8 text-center border border-dashed border-[#1f2937] rounded-xl text-xs text-slate-400">No parts added yet.</div>`;
+  } else {
+    box.innerHTML = `<div class="divide-y divide-[#1f2937]">` + project.map(p => `
+      <div class="py-3 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+        <div>
+          <div class="font-semibold text-xs text-white">${p.name}</div>
+          <div class="text-xs text-slate-400">${p.details}${p.sku ? ` · ${p.sku}` : ""} · <span class="font-mono text-emerald-400">${p.price === null ? "No price" : usd(p.price)}</span></div>
+        </div>
+        <div class="flex items-center gap-2">
+          <input aria-label="Quantity" type="number" min="1" step="1" value="${p.qty}" onchange="setQty('${p.id}', this.value)"
+            class="w-16 font-mono bg-[#0b101b] border border-[#293548] rounded-lg px-2 py-1 text-xs text-white text-center outline-none">
+          <button type="button" onclick="removeItem('${p.id}')" class="px-2.5 py-1 rounded-lg bg-[#0b101b] hover:bg-rose-950/60 border border-[#293548] hover:border-rose-500/40 text-slate-300 hover:text-rose-300 text-xs font-medium transition">Remove</button>
+        </div>
+      </div>
+    `).join("") + `</div>`;
+  }
+
+  const known = project.reduce((s, p) => s + (p.price === null ? 0 : p.price * p.qty), 0);
+  const qty = project.reduce((s, p) => s + p.qty, 0);
+  $("projectTotal").textContent = usd(known);
+  $("projectCount").textContent = project.length;
+  $("projectQty").textContent = qty;
+  updateHeaderBom();
+
+  $("catalogSummary").innerHTML = `
+    <div class="py-1.5 flex justify-between border-b border-[#1f2937]"><span class="text-slate-400">MOD 0.8 Gears</span><strong class="font-mono text-white">${gears.length}</strong></div>
+    <div class="py-1.5 flex justify-between border-b border-[#1f2937]"><span class="text-slate-400">HTD 5mm Belts</span><strong class="font-mono text-white">${htdBelts.length}</strong></div>
+    <div class="py-1.5 flex justify-between border-b border-[#1f2937]"><span class="text-slate-400">HTD 5mm Pulleys</span><strong class="font-mono text-white">${pulleys.htd5.length}</strong></div>
+    <div class="py-1.5 flex justify-between"><span class="text-slate-400">GT2 Pulleys</span><strong class="font-mono text-white">${pulleys.gt2.length}</strong></div>
+  `;
+}
+
+function setQty(id, v) {
+  const p = project.find(x => String(x.id) === id);
+  if (p) p.qty = Math.max(1, Math.floor(Number(v) || 1));
+  renderProject();
+}
+
+function removeItem(id) {
+  project = project.filter(x => String(x.id) !== id);
+  renderProject();
+}
+
+$("clearProject").onclick = () => { project = []; renderProject(); };
+
+$("addCustom").onclick = () => {
+  openModal({
+    title: "Add Item",
+    desc: "Add a custom part to your project list.",
+    fields: [
+      { id: "name", label: "Part Name", placeholder: "e.g. 8mm Shaft" },
+      { id: "details", label: "Notes", placeholder: "e.g. 300mm length" },
+      { id: "price", label: "Unit Price (USD)", type: "number", min: "0", step: "0.01", placeholder: "e.g. 6.99" }
+    ],
+    confirmText: "Add",
+    onConfirm: vals => {
+      if (!vals.name.trim()) return;
+      const price = vals.price.trim() === "" ? null : Math.max(0, Number(vals.price));
+      addProject(vals.name.trim(), vals.details.trim(), price);
+    }
+  });
+};
+
+window.addPair = addPair;
+window.addProject = addProject;
+window.setQty = setQty;
+window.removeItem = removeItem;
+window.tab = tab;
+
+function init() {
+  renderBeltFields();
+  beltCalc();
+  customToothCalc();
+  gearCalc();
+  updateGearGenPreview();
+  updateBeltGenPreview();
+  renderProject();
+}
+init();
+</script>
+</body>
+</html>
